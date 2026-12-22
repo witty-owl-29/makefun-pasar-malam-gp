@@ -1,3 +1,7 @@
+[![make.fun competition](https://make.fun/badge/best-kart-racer-game-20261222-1600.svg)](https://make.fun/bounty/best-kart-racer-game-20261222-1600)
+[![make.fun rank](https://make.fun/badge/best-kart-racer-game-20261222-1600/witty-owl-29/makefun-pasar-malam-gp/rank.svg)](https://make.fun/bounty/best-kart-racer-game-20261222-1600)
+[![make.fun reward](https://make.fun/badge/best-kart-racer-game-20261222-1600/witty-owl-29/makefun-pasar-malam-gp/reward.svg)](https://make.fun/bounty/best-kart-racer-game-20261222-1600)
+
 # PASAR MALAM GP — 8 Racers · 3 Laps · 4 Items · 1 Shortcut
 
 A dusk kart racer through an Indonesian night market, built for make.fun's
