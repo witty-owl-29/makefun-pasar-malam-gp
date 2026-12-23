@@ -60,7 +60,10 @@ Choose track / mode / kart in the menu, then press Enter.
 - Instrument HUD: lap/position, race clock, item slot, minimap with the
   shortcut dashed in gold, and a real analog speedometer — chrome bezel,
   0–180 km/h dial with red zone, spring-damped needle and a digital km/h
-  window, all driven by the kart's actual speed.
+  window, all driven by the kart's actual speed. A live rival tower shows
+  the nearest kart ahead, the player and the nearest kart behind by name
+  and position, each with its real time gap — centreline distance between
+  the karts divided by the trailing kart's current pace.
 - Synthesized WebAudio: engine, countdown, pickup, boost, rocket, fanfare.
 
 ## Project layout

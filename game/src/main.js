@@ -1,4 +1,4 @@
-// main.js — PASAR MALAM GP V4 race director: 2 tracks (Pasar Malam +
+// main.js — PASAR MALAM GP V5 race director: 2 tracks (Pasar Malam +
 // Dermaga Senja), 3 modes (Grand Prix / Time Trial ghost / Battle Balon),
 // 4 garage karts whose stats change the physics, 8 racers, 6 items,
 // 1 shortcut. Owns input, arcade kart physics, drift boost, lap /
@@ -479,6 +479,69 @@ function updatePositions() {
   return sorted;
 }
 
+// Centreline length in metres, summed from the real track samples, so a
+// progress difference (in samples) converts to a true track distance.
+const TRACK_LENGTH_M = (() => {
+  let total = 0;
+  const s = track.samples;
+  for (let i = 0; i < s.length; i++) {
+    const a = s[i];
+    const b = s[(i + 1) % s.length];
+    total += Math.hypot(b.x - a.x, b.z - a.z);
+  }
+  return total;
+})();
+const METRES_PER_SAMPLE = TRACK_LENGTH_M / track.sampleCount;
+
+// Live rival tower data for the HUD: the nearest kart ahead of the player
+// and the nearest kart behind, with the time gap between them. The gap is
+// the centreline distance between the two karts (progress difference in
+// samples x metres per sample) divided by the trailing kart's current
+// speed — how long the kart behind needs, at its present pace, to reach
+// the point the kart ahead occupies now. The speed is floored so the gap
+// stays finite on the grid and after a spin-out.
+function rivalTower() {
+  const sorted = updatePositions();
+  const mine = sorted.indexOf(player);
+  // Sub-sample refinement: project the kart onto its nearest centreline
+  // sample's tangent so the gap moves smoothly between samples instead
+  // of stepping in whole-sample jumps (and never reads a false 0.00s
+  // for two karts side by side on the grid).
+  const preciseProgress = (kart) => {
+    const s = track.samples[kart.sampleIndex];
+    const along = (kart.x - s.x) * s.tx + (kart.z - s.z) * s.tz;
+    const frac = Math.max(-0.6, Math.min(0.6, along / METRES_PER_SAMPLE));
+    return kart.totalProgress + frac;
+  };
+  const myProgress = preciseProgress(player);
+  const describe = (kart, trailing) => {
+    if (!kart) return null;
+    const gapSamples = Math.abs(preciseProgress(kart) - myProgress);
+    const gapMetres = gapSamples * METRES_PER_SAMPLE;
+    const pace = Math.max(Math.hypot(trailing.vx, trailing.vz), 6);
+    return {
+      position: kart.position,
+      name: kart.name,
+      number: kart.def.number,
+      color: `#${kart.def.body.toString(16).padStart(6, '0')}`,
+      gapSamples,
+      gapMetres,
+      gapSeconds: gapMetres / pace,
+      pace,
+    };
+  };
+  return {
+    ahead: describe(sorted[mine - 1], player),
+    me: {
+      position: player.position,
+      name: player.name,
+      number: player.def.number,
+      color: `#${player.def.body.toString(16).padStart(6, '0')}`,
+    },
+    behind: describe(sorted[mine + 1], sorted[mine + 1]),
+  };
+}
+
 function finishRace() {
   race.phase = 'finished';
   document.getElementById('smoke-haze').classList.add('hidden');
@@ -913,7 +976,7 @@ function refreshHud(dt) {
     kartLabel: playerKartType.name,
   };
   if (race.sceneHud) {
-    hud.update({ ...labels, ...race.sceneHud, kartDots: dots }, dt);
+    hud.update({ ...labels, ...race.sceneHud, rivals: rivalTower(), kartDots: dots }, dt);
     return;
   }
   hud.update({
@@ -929,6 +992,7 @@ function refreshHud(dt) {
     score: race.battleScore,
     timeLeft: race.battleTimeLeft,
     ghostActive: !!ghost.bestRecording,
+    rivals: rivalTower(),
     kartDots: dots,
   }, dt);
   sfx.updateEngineSound(Math.min(1, speedKmh / 150), race.phase === 'racing');
@@ -937,6 +1001,18 @@ function refreshHud(dt) {
 // ------------------------------------------------------------ screenshot scenes
 // Deterministic poses rendered by the real game:
 // ?scene=cover|shortcut|dermaga|finish
+// Every staged kart also gets the totalProgress its pose implies (lap
+// offset + sample index) and a racing velocity, so the position and the
+// rival-tower gaps in the screenshot are computed by the same code that
+// runs in a live race — never typed-in numbers.
+function stageProgress(kart, progress, speed) {
+  kart.totalProgress = progress;
+  kart.lapStartProgress = progress - kart.sampleIndex;
+  const s = track.samples[kart.sampleIndex];
+  kart.vx = s.tx * speed;
+  kart.vz = s.tz * speed;
+}
+
 function setupScene(name) {
   resetRace();
   race.phase = 'scene';
@@ -952,26 +1028,30 @@ function setupScene(name) {
     // the start straight at speed, player boosting in the foreground,
     // FINISH gantry + lit ferris wheel + glowing warung ahead, lantern
     // spans overhead, wet streaks on the asphalt, no item box in the way.
-    const pose = samplePose(track.samples, 664, -1.1);
-    placeKart(player, pose.x, pose.z, pose.heading, 664);
+    const pose = samplePose(track.samples, 668, -1.1);
+    placeKart(player, pose.x, pose.z, pose.heading, 668);
     player.boostTimer = 2.4;
     player.magnetTimer = 6;
     player.heldItem = 'magnet';
-    player.vx = pose.tx * 30; player.vz = pose.tz * 30;
+    stageProgress(player, track.sampleCount + 668, 30);
+    // Five rivals packed ahead on the start straight, two still behind
+    // the camera: the player really is 6th of 8 in this pose, hunting
+    // the pack down with a kart close ahead and behind for the tower.
     const pack = [
-      [674, 3.2], [671, -4.4], [669, 4.6], [678, -3.2],
-      [683, -0.8], [667, -5.6], [687, 3.6],
+      [690, 3.4], [686, -4.4], [682, 4.8], [678, -3.2],
+      [674, 0.8], [654, 4.5], [648, -4.5],
     ];
     karts.slice(1).forEach((kart, i) => {
       const p = samplePose(track.samples, pack[i][0], pack[i][1]);
       placeKart(kart, p.x, p.z, p.heading, pack[i][0]);
-      kart.vx = p.tx * 29; kart.vz = p.tz * 29;
+      stageProgress(kart, track.sampleCount + pack[i][0], 29);
     });
     karts[1].shieldTimer = 8;
     karts[2].boostTimer = 2.4;
     karts[5].boostTimer = 2.4;
+    updatePositions();
     race.sceneHud = {
-      lap: 2, position: 3, raceTime: 38.4, bestLap: 24.12,
+      lap: 2, position: player.position, raceTime: 38.4, bestLap: 24.12,
       heldItem: 'magnet', speedKmh: 108, wrongWay: false,
     };
     sceneCamera = {
@@ -1001,13 +1081,23 @@ function setupScene(name) {
     const alleyRival = karts[2];
     placeKart(alleyRival, sc.ax + sc.dx * 0.68 + sc.nx * 1.8, sc.az + sc.dz * 0.68 + sc.nz * 1.8, heading, 620);
     alleyRival.boostTimer = 2.4;
-    const poses = [[300, -3], [380, 3], [150, 2], [470, -2], [640, 2]];
+    const poses = [[640, 2], [632, -2], [524, 3], [470, -3], [380, 2]];
     karts.slice(3).forEach((kart, i) => {
       const pose = samplePose(track.samples, poses[i][0], poses[i][1]);
       placeKart(kart, pose.x, pose.z, pose.heading, poses[i][0]);
+      stageProgress(kart, track.sampleCount + poses[i][0], 28);
     });
+    // The alley is a chord across the west bend: progress along it maps
+    // to the samples it skips, so the two alley rivals sit ahead of the
+    // player and the nearest kart behind is still on the main circuit.
+    player.totalProgress = track.sampleCount + 560;
+    rival.totalProgress = track.sampleCount + 596;
+    rival.vx = sc.ux * 28; rival.vz = sc.uz * 28;
+    alleyRival.totalProgress = track.sampleCount + 624;
+    alleyRival.vx = sc.ux * 29; alleyRival.vz = sc.uz * 29;
+    updatePositions();
     race.sceneHud = {
-      lap: 2, position: 5, raceTime: 41.2, bestLap: 24.86,
+      lap: 2, position: player.position, raceTime: 41.2, bestLap: 24.86,
       heldItem: 'smoke', speedKmh: 118, wrongWay: false,
     };
     sceneCamera = {
@@ -1019,28 +1109,31 @@ function setupScene(name) {
     // Track 2 + Battle Balon proof: the pack fights on Dermaga Senja's
     // east bend, balloons over every kart, harbour water and lantern
     // boats beyond the kerb, lighthouse beam sweeping behind.
-    const pose = samplePose(track.samples, 176, -1.0);
-    placeKart(player, pose.x, pose.z, pose.heading, 176);
+    const pose = samplePose(track.samples, 182, -1.0);
+    placeKart(player, pose.x, pose.z, pose.heading, 182);
     player.heldItem = 'rocket';
-    player.vx = pose.tx * 26; player.vz = pose.tz * 26;
+    stageProgress(player, 182, 26);
+    // Four balloon karts ahead on the east bend, three behind the
+    // camera: 5th of 8, rocket away at the pack.
     const pack = [
-      [186, 2.8], [183, -4.2], [189, 4.4], [181, -4.6],
-      [192, -1.2], [184, 0.8], [195, 3.4],
+      [196, 2.8], [192, -4.2], [189, 4.4], [186, -1.5],
+      [168, 3.0], [162, -3.0], [156, 4.0],
     ];
     karts.slice(1).forEach((kart, i) => {
       const p = samplePose(track.samples, pack[i][0], pack[i][1]);
       placeKart(kart, p.x, p.z, p.heading, pack[i][0]);
-      kart.vx = p.tx * 25; kart.vz = p.tz * 25;
+      stageProgress(kart, pack[i][0], 25);
     });
     karts[1].balloons = 2;
     karts[3].balloons = 1;
     karts[2].shieldTimer = 8;
     karts.forEach((kart) => refreshBalloons(kart));
-    const rocketPose = samplePose(track.samples, 183, 1.2);
+    const rocketPose = samplePose(track.samples, 188, 1.2);
     rockets.launch(rocketPose.x, rocketPose.z, rocketPose.heading, 0);
     race.battleScore = 2;
+    updatePositions();
     race.sceneHud = {
-      lap: 1, position: 3, raceTime: 54, bestLap: null,
+      lap: 1, position: player.position, raceTime: 54, bestLap: null,
       heldItem: 'rocket', speedKmh: 94, wrongWay: false,
       balloons: 3, score: 2, timeLeft: 96,
     };
@@ -1055,14 +1148,20 @@ function setupScene(name) {
     const pose = samplePose(track.samples, 3, -1.2);
     placeKart(player, pose.x, pose.z, pose.heading, 3);
     player.boostTimer = 2.4;
-    player.vx = pose.tx * 33; player.vz = pose.tz * 33;
+    stageProgress(player, track.sampleCount * 2 + 3, 33);
     const rivals = [[-12, 2.8], [-20, -3.2], [-30, 1.4], [-42, -1.8], [-54, 3.0], [240, -2], [420, 3]];
     karts.slice(1).forEach((kart, i) => {
       const p = samplePose(track.samples, rivals[i][0], rivals[i][1]);
       placeKart(kart, p.x, p.z, p.heading, rivals[i][0]);
+      // The two distant karts are a lap down; the five chasers behind the
+      // gantry are on the leader's lap, so the tower reads MEMIMPIN with
+      // a real cushion to the kart in 2nd.
+      const lapBase = rivals[i][0] < 0 ? track.sampleCount * 2 : track.sampleCount;
+      stageProgress(kart, lapBase + rivals[i][0], 30);
     });
+    updatePositions();
     race.sceneHud = {
-      lap: 3, position: 1, raceTime: 74.1, bestLap: 23.42,
+      lap: 3, position: player.position, raceTime: 74.1, bestLap: 23.42,
       heldItem: null, speedKmh: 121, wrongWay: false,
     };
     // Close to the leader as they cross under the gantry.
@@ -1137,6 +1236,9 @@ window.__pasarMalam = {
       },
       battleScore: race.battleScore,
       battleTimeLeft: race.battleTimeLeft,
+      trackLengthM: TRACK_LENGTH_M,
+      metresPerSample: METRES_PER_SAMPLE,
+      rivals: rivalTower(),
       ghostActive: !!ghost.bestRecording,
       ghostVisible: ghostBuilt.group.visible,
       player: {
@@ -1153,6 +1255,7 @@ window.__pasarMalam = {
       },
       karts: karts.map((k) => ({
         name: k.name, lap: k.lap, position: k.position,
+        speed: Math.hypot(k.vx, k.vz),
         sampleIndex: k.sampleIndex, totalProgress: k.totalProgress,
         spinTimer: k.spinTimer, shieldTimer: k.shieldTimer,
         heldItem: k.heldItem, finished: k.finished,

@@ -15,8 +15,31 @@
 
 <div id="hud" class="hidden">
   <div id="hud-top-left" class="hud-panel">
-    <div id="hud-lap">LAP 1/3</div>
-    <div id="hud-pos">POS 8/8</div>
+    <div id="hud-head-row">
+      <div id="hud-lap">LAP 1/3</div>
+      <div id="hud-pos">POS 8/8</div>
+    </div>
+    <div id="hud-rivals">
+      <div id="hud-rivals-caption"><span>RIVAL TERDEKAT</span><span>GAP</span></div>
+      <div class="hud-rival-row" id="hud-rival-ahead">
+        <span class="hud-rival-arrow ahead">▲</span>
+        <span class="hud-rival-dot"></span>
+        <span class="hud-rival-name">—</span>
+        <span class="hud-rival-gap ahead">—</span>
+      </div>
+      <div class="hud-rival-row me" id="hud-rival-me">
+        <span class="hud-rival-arrow">●</span>
+        <span class="hud-rival-dot"></span>
+        <span class="hud-rival-name">KAMU</span>
+        <span class="hud-rival-gap">—</span>
+      </div>
+      <div class="hud-rival-row" id="hud-rival-behind">
+        <span class="hud-rival-arrow behind">▼</span>
+        <span class="hud-rival-dot"></span>
+        <span class="hud-rival-name">—</span>
+        <span class="hud-rival-gap behind">—</span>
+      </div>
+    </div>
   </div>
   <div id="hud-mode">🏁 GRAND PRIX · PASAR MALAM · MERAH PETIR</div>
   <div id="hud-top-right" class="hud-panel">

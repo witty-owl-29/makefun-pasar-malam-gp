@@ -1,5 +1,7 @@
 // hud.js — DOM heads-up display for PASAR MALAM GP: lap counter, race position,
-// race clock + best lap, item slot, speedometer and the minimap with kart dots.
+// the live rival tower (nearest kart ahead / player / nearest kart behind
+// with real time gaps), race clock + best lap, item slot, speedometer and
+// the minimap with kart dots.
 
 const el = (id) => document.getElementById(id);
 
@@ -24,6 +26,13 @@ export class RaceHud {
     this.root = el('hud');
     this.lap = el('hud-lap');
     this.pos = el('hud-pos');
+    this.topLeft = el('hud-top-left');
+    this.rivalsBox = el('hud-rivals');
+    this.rivalRows = {
+      ahead: el('hud-rival-ahead'),
+      me: el('hud-rival-me'),
+      behind: el('hud-rival-behind'),
+    };
     this.modeChip = el('hud-mode');
     this.time = el('hud-time');
     this.best = el('hud-best');
@@ -69,15 +78,51 @@ export class RaceHud {
     this.toastTimer = seconds;
   }
 
+  // One tower row: position + name on the left, signed gap on the right.
+  // The kart ahead shows a negative gap (the deficit to close), the kart
+  // behind a positive one (the cushion in hand); the dot carries the
+  // rival kart's body colour so the row matches the kart on track.
+  fillRivalRow(row, info, sign) {
+    const dot = row.querySelector('.hud-rival-dot');
+    const name = row.querySelector('.hud-rival-name');
+    const gap = row.querySelector('.hud-rival-gap');
+    if (!info) {
+      dot.style.background = 'rgba(255,247,234,0.25)';
+      name.textContent = sign < 0 ? '— MEMIMPIN' : '— PALING BELAKANG';
+      gap.textContent = '—';
+      return;
+    }
+    dot.style.background = info.color;
+    name.textContent = `${info.position}. ${info.name}`;
+    gap.textContent = `${sign < 0 ? '−' : '+'}${info.gapSeconds.toFixed(2)}s`;
+  }
+
+  updateRivals(state) {
+    // Time Trial has no rivals on track, so the tower folds away and the
+    // panel shrinks back to lap + mode.
+    const show = state.mode !== 'tt' && !!state.rivals;
+    this.rivalsBox.classList.toggle('hidden', !show);
+    if (!show) return;
+    this.fillRivalRow(this.rivalRows.ahead, state.rivals.ahead, -1);
+    const me = this.rivalRows.me;
+    me.querySelector('.hud-rival-dot').style.background = state.rivals.me.color;
+    me.querySelector('.hud-rival-name').textContent =
+      `${state.rivals.me.position}. ${state.rivals.me.name}`;
+    me.querySelector('.hud-rival-gap').textContent =
+      `POS ${state.rivals.me.position}/8`;
+    this.fillRivalRow(this.rivalRows.behind, state.rivals.behind, 1);
+  }
+
   update(state, dt) {
+    this.topLeft.classList.toggle('battle', state.mode === 'battle');
     if (state.mode === 'battle') {
-      this.lap.textContent = `🎈 BALON ${state.balloons}/3`;
+      this.lap.textContent = `BALON ${state.balloons}/3`;
       this.pos.textContent = `SKOR ${state.score}/6`;
       this.time.textContent = formatRaceTime(Math.max(0, state.timeLeft ?? 0));
       this.best.textContent = 'PECAHKAN BALON RIVAL!';
     } else if (state.mode === 'tt') {
       this.lap.textContent = `LAP ${Math.min(state.lap, 3)}/3`;
-      this.pos.textContent = state.ghostActive ? '👻 LAWAN GHOST' : 'TIME TRIAL';
+      this.pos.textContent = state.ghostActive ? '👻 GHOST' : 'TIME TRIAL';
       this.time.textContent = formatRaceTime(state.raceTime);
       this.best.textContent = `BEST ${formatRaceTime(state.bestLap)}`;
     } else {
@@ -86,6 +131,7 @@ export class RaceHud {
       this.time.textContent = formatRaceTime(state.raceTime);
       this.best.textContent = `BEST ${formatRaceTime(state.bestLap)}`;
     }
+    this.updateRivals(state);
     if (this.modeChip && state.modeLabel) {
       const label = `${state.modeLabel} · ${state.trackLabel} · ${state.kartLabel}`;
       if (this.modeChip.textContent !== label) this.modeChip.textContent = label;

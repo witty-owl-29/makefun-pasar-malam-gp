@@ -13,11 +13,46 @@ html, body { width: 100%; height: 100%; overflow: hidden; background: #2b1d16;
 .hud-panel { background: rgba(38, 20, 12, 0.62); border: 2px solid rgba(255, 190, 110, 0.75);
   border-radius: 14px; padding: 8px 16px; backdrop-filter: blur(2px);
   box-shadow: 0 4px 18px rgba(0,0,0,0.35); }
-#hud-top-left { position: absolute; top: 20px; left: 20px; min-width: 178px; }
-#hud-lap { font-size: 36px; font-weight: 900; letter-spacing: 0.5px; line-height: 1.05;
+#hud-top-left { position: absolute; top: 20px; left: 20px; width: 288px;
+  padding: 9px 14px 11px; }
+#hud-head-row { display: flex; align-items: baseline; justify-content: space-between;
+  gap: 10px; }
+#hud-lap { font-size: 34px; font-weight: 900; letter-spacing: 0.5px; line-height: 1.05;
   color: #ffd98a; text-shadow: 0 2px 0 rgba(0,0,0,0.45); white-space: nowrap; }
-#hud-pos { font-size: 27px; font-weight: 900; line-height: 1.15; color: #ffffff;
+#hud-pos { font-size: 24px; font-weight: 900; line-height: 1.1; color: #ffffff;
   text-shadow: 0 2px 0 rgba(0,0,0,0.45); white-space: nowrap; }
+/* Battle header carries longer words (BALON 3/3 + SKOR 2/6): step the
+   type down so both stay inside the panel with margin to spare. */
+#hud-top-left.battle #hud-lap { font-size: 27px; }
+#hud-top-left.battle #hud-pos { font-size: 20px; }
+/* Live rival tower: nearest kart ahead, the player, nearest kart behind,
+   each with its real time gap. Big tabular numerals stay readable when
+   the frame is shrunk to judge-thumbnail size. */
+#hud-rivals { margin-top: 7px; border-top: 2px solid rgba(255, 190, 110, 0.45);
+  padding-top: 6px; }
+#hud-rivals-caption { display: flex; justify-content: space-between;
+  font-size: 12px; font-weight: 900; letter-spacing: 2.4px; color: #ffcf8f;
+  margin: 0 2px 4px; }
+.hud-rival-row { display: flex; align-items: center; gap: 8px; height: 34px;
+  padding: 0 8px; border-radius: 9px; }
+.hud-rival-row.me { background: linear-gradient(90deg, rgba(255,171,74,0.92),
+  rgba(255,217,138,0.92)); color: #3a1c08; }
+.hud-rival-arrow { font-size: 17px; font-weight: 900; width: 19px; text-align: center;
+  flex: none; }
+.hud-rival-arrow.ahead { color: #ff8a5c; }
+.hud-rival-arrow.behind { color: #7fe3a0; }
+.hud-rival-dot { width: 17px; height: 17px; border-radius: 50%; flex: none;
+  border: 2.5px solid #fff7ea; background: #888; }
+.hud-rival-name { font-size: 21px; font-weight: 900; letter-spacing: 0.4px;
+  white-space: nowrap; overflow: hidden; text-shadow: 0 2px 0 rgba(0,0,0,0.4); }
+.hud-rival-row.me .hud-rival-name { text-shadow: none; }
+.hud-rival-gap { margin-left: auto; font-size: 27px; font-weight: 900;
+  font-variant-numeric: tabular-nums; white-space: nowrap;
+  text-shadow: 0 2px 0 rgba(0,0,0,0.45); }
+.hud-rival-gap.ahead { color: #ffb08a; }
+.hud-rival-gap.behind { color: #9df0b6; }
+.hud-rival-row.me .hud-rival-gap { font-size: 19px; letter-spacing: 0.6px;
+  text-shadow: none; }
 #hud-mode { position: absolute; top: 20px; left: 50%; transform: translateX(-50%);
   font-size: 17px; font-weight: 900; letter-spacing: 0.6px; color: #fff3d6;
   background: rgba(38, 20, 12, 0.62); border: 2px solid rgba(255, 190, 110, 0.7);
