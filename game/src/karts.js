@@ -5,6 +5,24 @@
 
 import * as THREE from 'three';
 
+// The 4 garage karts the player can pick. Stats are 0..1 and really change
+// the physics in main.js: speed -> top speed, accel -> launch, handling ->
+// steering rate and grip. Each also has its own body colour and silhouette.
+export const KART_TYPES = [
+  { id: 'petir', name: 'MERAH PETIR', body: 0xc1271b, suit: 0x8f1d14, helmet: 0xf5f0e6,
+    speed: 0.55, accel: 0.55, handling: 0.55, shape: 'balanced',
+    blurb: 'Seimbang di semua tikungan' },
+  { id: 'samudra', name: 'BIRU SAMUDRA', body: 0x1f6fb2, suit: 0x174a75, helmet: 0xffd23f,
+    speed: 0.92, accel: 0.34, handling: 0.42, shape: 'sleek',
+    blurb: 'Paling kencang di trek lurus' },
+  { id: 'sate', name: 'KUNING SATE', body: 0xe8a13a, suit: 0x9a6420, helmet: 0xc1271b,
+    speed: 0.36, accel: 0.94, handling: 0.58, shape: 'chunky',
+    blurb: 'Melejit keluar tikungan' },
+  { id: 'bambu', name: 'HIJAU BAMBU', body: 0x2e8b57, suit: 0x1d5c3a, helmet: 0xf5f0e6,
+    speed: 0.48, accel: 0.5, handling: 0.95, shape: 'nimble',
+    blurb: 'Belok paling tajam, drift enak' },
+];
+
 export const RACER_DEFS = [
   { name: 'KAMU',   body: 0xc1271b, suit: 0x8f1d14, helmet: 0xf5f0e6, number: 1 },
   { name: 'BIMO',   body: 0x1f6fb2, suit: 0x174a75, helmet: 0xffd23f, number: 2 },
@@ -106,9 +124,26 @@ function buildDriver(def) {
   shell.castShadow = true;
   helmet.add(shell);
   const visor = new THREE.Mesh(new THREE.SphereGeometry(0.295, 24, 16, -0.75, 1.5, 1.05, 0.72),
-    new THREE.MeshStandardMaterial({ color: 0x14181f, roughness: 0.12, metalness: 0.4 }));
+    new THREE.MeshStandardMaterial({ color: 0x14181f, roughness: 0.08, metalness: 0.55 }));
   visor.scale.set(0.97, 1.0, 1.06);
   helmet.add(visor);
+  // A warm dusk reflection streak across the visor glass.
+  const visorGlint = new THREE.Mesh(
+    new THREE.SphereGeometry(0.30, 20, 12, -0.28, 0.34, 1.12, 0.34),
+    new THREE.MeshBasicMaterial({
+      color: 0xffc98a, transparent: true, opacity: 0.55,
+      blending: THREE.AdditiveBlending, depthWrite: false,
+    }));
+  visorGlint.scale.set(0.98, 1.0, 1.07);
+  helmet.add(visorGlint);
+  const visorGlint2 = new THREE.Mesh(
+    new THREE.SphereGeometry(0.30, 20, 12, 0.22, 0.16, 1.2, 0.22),
+    new THREE.MeshBasicMaterial({
+      color: 0xbfe0ff, transparent: true, opacity: 0.4,
+      blending: THREE.AdditiveBlending, depthWrite: false,
+    }));
+  visorGlint2.scale.set(0.98, 1.0, 1.07);
+  helmet.add(visorGlint2);
   const stripe = new THREE.Mesh(new THREE.SphereGeometry(0.305, 24, 16, Math.PI / 2 - 0.24, 0.48, 0, Math.PI * 0.62),
     standard(def.body, 0.3, 0.1));
   stripe.scale.set(0.96, 1.03, 1.06);
@@ -164,10 +199,13 @@ function softGlowTexture() {
 export function buildKart(def) {
   const kart = new THREE.Group();
   const bodyMat = standard(def.body, 0.2, 0.18);
+  const shape = def.shape || 'balanced';
+  // Contact-shadow AO: one soft blob under the whole kart, strongest at the
+  // tyres, so the kart sits on the asphalt instead of floating over it.
   const contact = new THREE.Mesh(
-    new THREE.PlaneGeometry(2.9, 4.3),
+    new THREE.PlaneGeometry(3.1, 4.5),
     new THREE.MeshBasicMaterial({
-      map: softGlowTexture(), color: 0x120b06, transparent: true, opacity: 0.5,
+      map: softGlowTexture(), color: 0x0d0704, transparent: true, opacity: 0.62,
       depthWrite: false,
     }));
   contact.rotation.x = -Math.PI / 2;
@@ -202,20 +240,25 @@ export function buildKart(def) {
   kart.add(tailStrip);
   const darkMat = standard(0x232328, 0.7, 0.2);
 
-  // Floor pan and moulded nose.
+  // Floor pan and moulded nose. Silhouette differs per garage kart type:
+  // sleek = long low nose, chunky = wide tall nose + fat pods, nimble =
+  // short nose + tall wing, balanced = the classic shape.
+  const noseLen = shape === 'sleek' ? 1.95 : shape === 'nimble' ? 1.18 : 1.5;
+  const noseWid = shape === 'chunky' ? 1.28 : shape === 'sleek' ? 0.9 : 1.05;
+  const noseHgt = shape === 'chunky' ? 0.62 : shape === 'sleek' ? 0.4 : 0.5;
   const floor = new THREE.Mesh(new THREE.BoxGeometry(1.34, 0.14, 2.5), darkMat);
   floor.position.y = 0.24;
   floor.castShadow = true;
   kart.add(floor);
-  const nose = roundedBox(1.05, 0.5, 1.5, def.body, 0.3);
+  const nose = roundedBox(noseWid, noseHgt, noseLen, def.body, 0.3);
   nose.position.set(0, 0.42, 0.78);
   kart.add(nose);
-  const noseStripe = roundedBox(0.34, 0.16, 1.34, 0xfff7ea, 0.35);
+  const noseStripe = roundedBox(0.34, 0.16, noseLen * 0.9, 0xfff7ea, 0.35);
   noseStripe.position.set(0, 0.62, 0.8);
   kart.add(noseStripe);
   // Side pods.
   for (const side of [-1, 1]) {
-    const pod = roundedBox(0.42, 0.46, 1.5, def.body, 0.34);
+    const pod = roundedBox(shape === 'chunky' ? 0.54 : 0.42, 0.46, 1.5, def.body, 0.34);
     pod.position.set(side * 0.62, 0.42, -0.12);
     kart.add(pod);
     const podStripe = roundedBox(0.1, 0.2, 1.2, 0xfff7ea, 0.4);
@@ -254,12 +297,14 @@ export function buildKart(def) {
     strut.rotation.x = 0.18;
     kart.add(strut);
   }
-  const wing = roundedBox(1.5, 0.1, 0.44, def.body, 0.32);
-  wing.position.set(0, 1.28, -1.26);
+  const wingY = shape === 'nimble' ? 1.48 : shape === 'sleek' ? 1.14 : 1.28;
+  const wingW = shape === 'chunky' ? 1.72 : shape === 'nimble' ? 1.62 : 1.5;
+  const wing = roundedBox(wingW, 0.1, 0.44, def.body, 0.32);
+  wing.position.set(0, wingY, -1.26);
   wing.rotation.x = 0.22;
   kart.add(wing);
-  const wingStripe = roundedBox(1.52, 0.05, 0.16, 0xfff7ea, 0.4);
-  wingStripe.position.set(0, 1.33, -1.3);
+  const wingStripe = roundedBox(wingW + 0.02, 0.05, 0.16, 0xfff7ea, 0.4);
+  wingStripe.position.set(0, wingY + 0.05, -1.3);
   wingStripe.rotation.x = 0.22;
   kart.add(wingStripe);
   // Steering column + wheel in front of the driver.
@@ -305,6 +350,17 @@ export function buildKart(def) {
     pivot.add(wheel);
     kart.add(pivot);
     wheels.push({ pivot, wheel, radius: wd.r, steer: wd.steer });
+    // Dark AO patch right under each tyre contact patch.
+    const tyreAo = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.95, 1.25),
+      new THREE.MeshBasicMaterial({
+        map: softGlowTexture(), color: 0x090503, transparent: true, opacity: 0.66,
+        depthWrite: false,
+      }));
+    tyreAo.rotation.x = -Math.PI / 2;
+    tyreAo.position.set(wd.x, 0.085, wd.z);
+    tyreAo.renderOrder = 2;
+    kart.add(tyreAo);
   }
   // Driver.
   const driver = buildDriver(def);
@@ -331,33 +387,113 @@ export function buildKart(def) {
     core.position.copy(tip).add(new THREE.Vector3(0, 0.02, -0.34));
     core.visible = false;
     kart.add(core);
-    return [flame, core];
+    // Hot exhaust glow halo at the pipe mouth while boosting.
+    const exhaustGlow = new THREE.Mesh(
+      new THREE.SphereGeometry(0.24, 14, 10),
+      new THREE.MeshBasicMaterial({
+        color: 0xffa030, transparent: true, opacity: 0.65,
+        blending: THREE.AdditiveBlending, depthWrite: false,
+      }));
+    exhaustGlow.position.copy(tip).add(new THREE.Vector3(0, 0.02, -0.12));
+    exhaustGlow.visible = false;
+    kart.add(exhaustGlow);
+    return [flame, core, exhaustGlow];
   }).flat();
-  // Payung shield bubble: translucent dome + umbrella ribs, hidden until used.
+  // Payung shield: a whisper-thin transparent dome with a glowing gold
+  // rim at its base and a small payung canopy on top. The kart underneath
+  // stays sharp and fully readable.
   const shield = new THREE.Group();
   const bubble = new THREE.Mesh(
-    new THREE.SphereGeometry(1.55, 28, 20),
+    new THREE.SphereGeometry(1.55, 32, 22, 0, Math.PI * 2, 0, Math.PI * 0.58),
     new THREE.MeshBasicMaterial({
-      color: 0x9fd8e8, transparent: true, opacity: 0.11,
+      color: 0xa8dcf0, transparent: true, opacity: 0.07,
       side: THREE.DoubleSide, depthWrite: false,
     }));
-  bubble.position.y = 0.85;
-  bubble.scale.set(1, 0.82, 1.25);
+  bubble.position.y = 0.55;
+  bubble.scale.set(1, 0.95, 1.22);
+  bubble.renderOrder = 8;
   shield.add(bubble);
+  const rimGlow = new THREE.Mesh(
+    new THREE.TorusGeometry(1.52, 0.026, 10, 48),
+    new THREE.MeshBasicMaterial({
+      color: 0xffd98a, transparent: true, opacity: 0.6,
+      blending: THREE.AdditiveBlending, depthWrite: false,
+    }));
+  rimGlow.rotation.x = Math.PI / 2;
+  rimGlow.position.y = 0.72;
+  rimGlow.scale.set(1, 1.22, 1);
+  shield.add(rimGlow);
+  const rimGlowBlue = new THREE.Mesh(
+    new THREE.TorusGeometry(1.52, 0.02, 8, 48),
+    new THREE.MeshBasicMaterial({
+      color: 0x7ec8f0, transparent: true, opacity: 0.8,
+      blending: THREE.AdditiveBlending, depthWrite: false,
+    }));
+  rimGlowBlue.rotation.x = Math.PI / 2;
+  rimGlowBlue.position.y = 0.86;
+  rimGlowBlue.scale.set(1, 1.22, 1);
+  shield.add(rimGlowBlue);
   const canopy = new THREE.Mesh(
-    new THREE.ConeGeometry(1.14, 0.46, 10, 1, true),
+    new THREE.ConeGeometry(0.92, 0.38, 10, 1, true),
     new THREE.MeshStandardMaterial({
       color: 0xe8a13a, roughness: 0.6, side: THREE.DoubleSide,
-      transparent: true, opacity: 0.92,
+      transparent: true, opacity: 0.72,
+      emissive: 0x8a4a10, emissiveIntensity: 0.35,
     }));
-  canopy.position.y = 2.58;
-  canopy.castShadow = true;
+  canopy.position.y = 2.42;
   shield.add(canopy);
-  const canopyTip = new THREE.Mesh(new THREE.SphereGeometry(0.09, 12, 10), standard(0xc1271b, 0.4));
-  canopyTip.position.y = 2.88;
+  const canopyTip = new THREE.Mesh(new THREE.SphereGeometry(0.08, 12, 10), standard(0xc1271b, 0.4));
+  canopyTip.position.y = 2.68;
   shield.add(canopyTip);
   shield.visible = false;
   kart.add(shield);
 
   return { group: kart, wheels, steering, driver, flames, shield };
+}
+
+// Battle Balon balloons: three glossy balloons on strings above the kart.
+// main.js pops them one by one when the kart is hit.
+export function buildBalloons(bodyColor) {
+  const group = new THREE.Group();
+  const colors = [bodyColor, 0xf2c14e, 0xfff3d6];
+  const balloons = [];
+  for (let i = 0; i < 3; i++) {
+    const holder = new THREE.Group();
+    const bx = (i - 1) * 0.52;
+    const by = 2.38 + (i === 1 ? 0.34 : 0);
+    const balloon = new THREE.Mesh(
+      new THREE.SphereGeometry(0.31, 20, 16),
+      new THREE.MeshStandardMaterial({
+        color: colors[i], roughness: 0.22, metalness: 0.05,
+        emissive: colors[i], emissiveIntensity: 0.28,
+      }));
+    balloon.scale.set(0.92, 1.12, 0.92);
+    balloon.position.set(bx, by, -0.55);
+    balloon.castShadow = true;
+    holder.add(balloon);
+    const knot = new THREE.Mesh(
+      new THREE.ConeGeometry(0.07, 0.14, 8),
+      new THREE.MeshStandardMaterial({ color: colors[i], roughness: 0.5 }));
+    knot.rotation.x = Math.PI;
+    knot.position.set(bx, by - 0.42, -0.55);
+    holder.add(knot);
+    const stringGeo = new THREE.BufferGeometry().setFromPoints([
+      new THREE.Vector3(bx, by - 0.48, -0.55),
+      new THREE.Vector3(bx * 0.35, 1.25, -0.8),
+    ]);
+    holder.add(new THREE.Line(stringGeo,
+      new THREE.LineBasicMaterial({ color: 0x3a2a1c, transparent: true, opacity: 0.85 })));
+    const glint = new THREE.Mesh(
+      new THREE.SphereGeometry(0.1, 10, 8),
+      new THREE.MeshBasicMaterial({
+        color: 0xffffff, transparent: true, opacity: 0.65,
+        blending: THREE.AdditiveBlending, depthWrite: false,
+      }));
+    glint.position.set(bx - 0.13, by + 0.16, -0.55 + 0.24);
+    holder.add(glint);
+    group.add(holder);
+    balloons.push(holder);
+  }
+  group.visible = false;
+  return { group, balloons };
 }

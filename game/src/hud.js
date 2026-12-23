@@ -8,6 +8,8 @@ const ITEM_FACE = {
   shield: { icon: '☂️', name: 'PAYUNG SHIELD' },
   oil:    { icon: '🛢️', name: 'MINYAK' },
   rocket: { icon: '🧨', name: 'PETASAN ROKET' },
+  magnet: { icon: '🧲', name: 'KETUPAT MAGNET' },
+  smoke:  { icon: '💨', name: 'SAMBAL ASAP' },
 };
 
 export function formatRaceTime(seconds) {
@@ -18,10 +20,11 @@ export function formatRaceTime(seconds) {
 }
 
 export class RaceHud {
-  constructor(trackSamples) {
+  constructor(trackSamples, shortcut = null) {
     this.root = el('hud');
     this.lap = el('hud-lap');
     this.pos = el('hud-pos');
+    this.modeChip = el('hud-mode');
     this.time = el('hud-time');
     this.best = el('hud-best');
     this.itemBox = el('hud-item');
@@ -45,6 +48,10 @@ export class RaceHud {
     this.mapPoint = (x, z) => [ox + (x - minX) * scale, oz + (z - minZ) * scale];
     this.mapOutline = trackSamples.filter((_, i) => i % 6 === 0)
       .map((p) => this.mapPoint(p.x, p.z));
+    // The JALAN PINTAS chord, drawn dashed gold on the minimap.
+    this.mapShortcut = shortcut
+      ? [this.mapPoint(shortcut.ax, shortcut.az), this.mapPoint(shortcut.bx, shortcut.bz)]
+      : null;
   }
 
   show() { this.root.classList.remove('hidden'); }
@@ -59,10 +66,26 @@ export class RaceHud {
   }
 
   update(state, dt) {
-    this.lap.textContent = `LAP ${Math.min(state.lap, 3)}/3`;
-    this.pos.textContent = `POS ${state.position}/8`;
-    this.time.textContent = formatRaceTime(state.raceTime);
-    this.best.textContent = `BEST ${formatRaceTime(state.bestLap)}`;
+    if (state.mode === 'battle') {
+      this.lap.textContent = `🎈 BALON ${state.balloons}/3`;
+      this.pos.textContent = `SKOR ${state.score}/6`;
+      this.time.textContent = formatRaceTime(Math.max(0, state.timeLeft ?? 0));
+      this.best.textContent = 'PECAHKAN BALON RIVAL!';
+    } else if (state.mode === 'tt') {
+      this.lap.textContent = `LAP ${Math.min(state.lap, 3)}/3`;
+      this.pos.textContent = state.ghostActive ? '👻 LAWAN GHOST' : 'TIME TRIAL';
+      this.time.textContent = formatRaceTime(state.raceTime);
+      this.best.textContent = `BEST ${formatRaceTime(state.bestLap)}`;
+    } else {
+      this.lap.textContent = `LAP ${Math.min(state.lap, 3)}/3`;
+      this.pos.textContent = `POS ${state.position}/8`;
+      this.time.textContent = formatRaceTime(state.raceTime);
+      this.best.textContent = `BEST ${formatRaceTime(state.bestLap)}`;
+    }
+    if (this.modeChip && state.modeLabel) {
+      const label = `${state.modeLabel} · ${state.trackLabel} · ${state.kartLabel}`;
+      if (this.modeChip.textContent !== label) this.modeChip.textContent = label;
+    }
     this.speed.textContent = String(Math.round(Math.abs(state.speedKmh)));
     const face = state.heldItem ? ITEM_FACE[state.heldItem] : null;
     this.itemIcon.textContent = face ? face.icon : '?';
@@ -89,6 +112,16 @@ export class RaceHud {
     c.strokeStyle = 'rgba(90,58,38,0.95)';
     c.lineWidth = 4;
     c.stroke();
+    if (this.mapShortcut) {
+      c.beginPath();
+      c.moveTo(this.mapShortcut[0][0], this.mapShortcut[0][1]);
+      c.lineTo(this.mapShortcut[1][0], this.mapShortcut[1][1]);
+      c.setLineDash([4, 3]);
+      c.strokeStyle = '#ffd98a';
+      c.lineWidth = 2.4;
+      c.stroke();
+      c.setLineDash([]);
+    }
     for (const dot of kartDots) {
       const [x, y] = this.mapPoint(dot.x, dot.z);
       c.beginPath();

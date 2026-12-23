@@ -1,33 +1,59 @@
-// items.js — the 4 pasar malam items and the floating item boxes that grant
-// them: 🌶 Cabai Turbo (boost + exhaust flames), ☂ Payung Shield (protective
-// umbrella bubble), 🛢 Minyak (oil slick that spins rivals), 🧨 Petasan Roket
-// (firework rocket that homes to the kart ahead and spins it).
+// items.js — the 6 pasar malam items and the floating lantern item boxes
+// that grant them: 🌶 Cabai Turbo (boost + exhaust flames), ☂ Payung Shield
+// (thin umbrella dome), 🛢 Minyak (oil slick that spins rivals), 🧨 Petasan
+// Roket (homing firework), 🧲 Ketupat Magnet (pulls the next item box to
+// you from far away), 💨 Sambal Asap (a chilli-smoke cloud dropped behind
+// that slows and wobbles any rival who drives through it).
 
 import * as THREE from 'three';
 
-export const ITEM_TYPES = ['turbo', 'shield', 'oil', 'rocket'];
+export const ITEM_TYPES = ['turbo', 'shield', 'oil', 'rocket', 'magnet', 'smoke'];
 
 export const ITEM_LABELS = {
   turbo: 'CABAI TURBO',
   shield: 'PAYUNG SHIELD',
   oil: 'MINYAK',
   rocket: 'PETASAN ROKET',
+  magnet: 'KETUPAT MAGNET',
+  smoke: 'SAMBAL ASAP',
 };
 
-function itemBoxTexture() {
+let softTexture = null;
+function softGlowTexture() {
+  if (softTexture) return softTexture;
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 128;
   const c = canvas.getContext('2d');
-  const grad = c.createLinearGradient(0, 0, 0, 128);
-  grad.addColorStop(0, '#ffb36b');
-  grad.addColorStop(1, '#d8542e');
+  const g = c.createRadialGradient(64, 64, 2, 64, 64, 64);
+  g.addColorStop(0, 'rgba(255,255,255,1)');
+  g.addColorStop(0.4, 'rgba(255,255,255,0.45)');
+  g.addColorStop(1, 'rgba(255,255,255,0)');
+  c.fillStyle = g;
+  c.fillRect(0, 0, 128, 128);
+  softTexture = new THREE.CanvasTexture(canvas);
+  softTexture.colorSpace = THREE.SRGBColorSpace;
+  return softTexture;
+}
+
+function itemBoxTexture() {
+  // Warm translucent lantern paper: amber gradient, thin gold frame, one
+  // bold cream question mark. No hard white ring anywhere near the box.
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 128;
+  const c = canvas.getContext('2d');
+  const grad = c.createRadialGradient(64, 58, 6, 64, 64, 88);
+  grad.addColorStop(0, '#ffd98a');
+  grad.addColorStop(0.55, '#f59a3c');
+  grad.addColorStop(1, '#c95a1e');
   c.fillStyle = grad;
   c.fillRect(0, 0, 128, 128);
-  c.strokeStyle = '#fff3d6';
-  c.lineWidth = 9;
-  c.strokeRect(7, 7, 114, 114);
+  c.strokeStyle = 'rgba(122,58,14,0.85)';
+  c.lineWidth = 5;
+  c.strokeRect(4, 4, 120, 120);
   c.fillStyle = '#fff7ea';
-  c.font = '900 84px Arial, sans-serif';
+  c.shadowColor = 'rgba(122,40,8,0.8)';
+  c.shadowBlur = 6;
+  c.font = '900 80px Arial, sans-serif';
   c.textAlign = 'center';
   c.textBaseline = 'middle';
   c.fillText('?', 64, 70);
@@ -36,28 +62,53 @@ function itemBoxTexture() {
   return tex;
 }
 
-// Floating, spinning item boxes laid across the track and inside the shortcut.
+// Floating lantern crates laid across the track and inside the shortcut.
+// Each is a semi-transparent warm crate around a bright core, with only a
+// soft amber pool of light on the asphalt beneath it.
 export class ItemBoxes {
   constructor(scene, spots) {
+    const faceTex = itemBoxTexture();
     this.boxes = spots.map((spot, i) => {
       const group = new THREE.Group();
-      const cube = new THREE.Mesh(
-        new THREE.BoxGeometry(1.05, 1.05, 1.05),
+      const crate = new THREE.Mesh(
+        new THREE.BoxGeometry(0.92, 0.92, 0.92),
         new THREE.MeshStandardMaterial({
-          map: itemBoxTexture(), roughness: 0.35,
-          emissive: 0xe06a1e, emissiveIntensity: 0.8,
+          map: faceTex, roughness: 0.4, transparent: true, opacity: 0.94,
+          emissive: 0xd96a1e, emissiveMap: faceTex, emissiveIntensity: 0.42,
+          depthWrite: false,
         }));
-      cube.castShadow = true;
-      group.add(cube);
-      const halo = new THREE.Mesh(
-        new THREE.TorusGeometry(1.05, 0.06, 8, 32),
-        new THREE.MeshBasicMaterial({ color: 0xffe2a8, transparent: true, opacity: 0.95 }));
-      halo.rotation.x = Math.PI / 2;
-      halo.position.y = -0.95;
-      group.add(halo);
-      group.position.set(spot.x, 1.25, spot.z);
+      crate.renderOrder = 6;
+      group.add(crate);
+      const core = new THREE.Mesh(
+        new THREE.OctahedronGeometry(0.34),
+        new THREE.MeshBasicMaterial({ color: 0xffe9b0 }));
+      group.add(core);
+      const edges = new THREE.LineSegments(
+        new THREE.EdgesGeometry(new THREE.BoxGeometry(1.0, 1.0, 1.0)),
+        new THREE.LineBasicMaterial({ color: 0x8a4a16, transparent: true, opacity: 0.9 }));
+      group.add(edges);
+      const capMat = new THREE.MeshStandardMaterial({
+        color: 0x7e3a12, roughness: 0.6, emissive: 0x5e2408, emissiveIntensity: 0.5,
+      });
+      for (const sy of [-1, 1]) {
+        const cap = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.1, 0.72), capMat);
+        cap.position.y = sy * 0.54;
+        group.add(cap);
+      }
+      group.position.set(spot.x, 1.2, spot.z);
       scene.add(group);
-      return { group, cube, x: spot.x, z: spot.z, phase: i * 0.7, respawnTimer: 0 };
+      // Soft amber glow pool painted on the asphalt, never a hard ring.
+      const pool = new THREE.Mesh(
+        new THREE.PlaneGeometry(3.4, 3.4),
+        new THREE.MeshBasicMaterial({
+          map: softGlowTexture(), color: 0xff9a3c, transparent: true, opacity: 0.34,
+          blending: THREE.AdditiveBlending, depthWrite: false,
+        }));
+      pool.rotation.x = -Math.PI / 2;
+      pool.position.set(spot.x, 0.085, spot.z);
+      pool.renderOrder = 3;
+      scene.add(pool);
+      return { group, crate, core, pool, x: spot.x, z: spot.z, phase: i * 0.7, respawnTimer: 0 };
     });
   }
 
@@ -65,33 +116,44 @@ export class ItemBoxes {
     for (const box of this.boxes) {
       if (box.respawnTimer > 0) {
         box.respawnTimer -= dt;
-        box.group.visible = box.respawnTimer <= 0;
+        const live = box.respawnTimer <= 0;
+        box.group.visible = live;
+        box.pool.visible = live;
         continue;
       }
       box.group.visible = true;
-      box.cube.rotation.y = time * 2.4 + box.phase;
-      box.cube.rotation.x = Math.sin(time * 1.7 + box.phase) * 0.28;
-      box.group.position.y = 1.25 + Math.sin(time * 2.6 + box.phase) * 0.22;
+      box.pool.visible = true;
+      box.crate.rotation.y = time * 2.2 + box.phase;
+      box.core.rotation.y = -time * 3.1 + box.phase;
+      const bob = Math.sin(time * 2.6 + box.phase);
+      box.group.position.y = 1.2 + bob * 0.18;
+      box.pool.material.opacity = 0.30 + bob * 0.07;
+      const poolScale = 1 - bob * 0.08;
+      box.pool.scale.set(poolScale, poolScale, 1);
     }
   }
 
   // Returns true when a kart at (x,z) collects a live box.
-  tryPickup(x, z) {
+  tryPickup(x, z, radius = 2.1) {
+    let nearest = null;
+    let nearestDist = radius;
     for (const box of this.boxes) {
       if (box.respawnTimer > 0) continue;
-      if (Math.hypot(box.x - x, box.z - z) < 2.1) {
-        box.respawnTimer = 6;
-        box.group.visible = false;
-        return true;
-      }
+      const d = Math.hypot(box.x - x, box.z - z);
+      if (d < nearestDist) { nearestDist = d; nearest = box; }
     }
-    return false;
+    if (!nearest) return false;
+    nearest.respawnTimer = 6;
+    nearest.group.visible = false;
+    nearest.pool.visible = false;
+    return true;
   }
 
   reset() {
     for (const box of this.boxes) {
       box.respawnTimer = 0;
       box.group.visible = true;
+      box.pool.visible = true;
     }
   }
 }
@@ -99,10 +161,10 @@ export class ItemBoxes {
 // Weighted draw: leaders get defence, trailers get the rocket and turbo.
 export function rollItem(position, rng = Math.random) {
   const table = position <= 2
-    ? [['oil', 0.38], ['shield', 0.34], ['turbo', 0.20], ['rocket', 0.08]]
+    ? [['oil', 0.30], ['shield', 0.28], ['smoke', 0.18], ['turbo', 0.14], ['magnet', 0.06], ['rocket', 0.04]]
     : position >= 6
-      ? [['turbo', 0.38], ['rocket', 0.34], ['shield', 0.16], ['oil', 0.12]]
-      : [['turbo', 0.30], ['rocket', 0.26], ['shield', 0.24], ['oil', 0.20]];
+      ? [['turbo', 0.30], ['rocket', 0.26], ['magnet', 0.18], ['shield', 0.12], ['smoke', 0.08], ['oil', 0.06]]
+      : [['turbo', 0.24], ['rocket', 0.20], ['shield', 0.18], ['magnet', 0.14], ['smoke', 0.12], ['oil', 0.12]];
   let roll = rng();
   for (const [item, weight] of table) {
     if (roll < weight) return item;
@@ -161,11 +223,16 @@ export class OilSlicks {
 
   // Kart id that just hit a slick, or -1. The dropper is safe during grace.
   hitTest(kartId, x, z) {
+    return this.hitOwner(kartId, x, z) >= 0;
+  }
+
+  // Owner id of the slick under (x,z), or -1 (battle balloon attribution).
+  hitOwner(kartId, x, z) {
     for (const slick of this.slicks) {
       if (slick.ownerId === kartId && slick.grace > 0) continue;
-      if (Math.hypot(slick.x - x, slick.z - z) < 1.7) return true;
+      if (Math.hypot(slick.x - x, slick.z - z) < 1.7) return slick.ownerId;
     }
-    return false;
+    return -1;
   }
 
   clear() {
@@ -259,7 +326,7 @@ export class PetasanRockets {
       rocket.flame.scale.set(1, 0.85 + Math.random() * 0.5, 1);
       let dead = rocket.age > 4.5;
       if (target && best < 2.0) {
-        onHit(target.id);
+        onHit(target.id, rocket.ownerId);
         this.burst(pos.x, pos.y, pos.z);
         dead = true;
       }
@@ -325,4 +392,115 @@ export class PetasanRockets {
     this.rockets = [];
     this.bursts = [];
   }
+}
+
+// Sambal Asap clouds: a billowing red-grey chilli smoke bank dropped behind
+// the user. Rivals inside it are slowed and their steering wobbles; the
+// player also gets a red haze overlay from main.js while inside one.
+export class SmokeClouds {
+  constructor(scene) {
+    this.scene = scene;
+    this.clouds = [];
+  }
+
+  drop(x, z, ownerId) {
+    const group = new THREE.Group();
+    const puffs = [];
+    for (let i = 0; i < 16; i++) {
+      const warm = i % 3 === 0;
+      const puff = new THREE.Mesh(
+        new THREE.SphereGeometry(0.68 + (i % 4) * 0.26, 14, 10),
+        new THREE.MeshStandardMaterial({
+          color: warm ? 0xb2543a : 0x8a7a72, roughness: 1,
+          transparent: true, opacity: 0.27,
+          emissive: warm ? 0x7e2a12 : 0x2e2622, emissiveIntensity: 0.55,
+          depthWrite: false,
+        }));
+      const ang = (i / 16) * Math.PI * 2;
+      const rad = 0.6 + (i % 5) * 0.55;
+      puff.position.set(Math.cos(ang) * rad, 0.75 + (i % 4) * 0.42, Math.sin(ang) * rad);
+      puff.scale.y = 0.72;
+      puff.renderOrder = 7;
+      group.add(puff);
+      puffs.push(puff);
+    }
+    const glow = new THREE.Mesh(
+      new THREE.PlaneGeometry(7.5, 7.5),
+      new THREE.MeshBasicMaterial({
+        map: softGlowTexture(), color: 0xd8542e, transparent: true, opacity: 0.22,
+        blending: THREE.AdditiveBlending, depthWrite: false,
+      }));
+    glow.rotation.x = -Math.PI / 2;
+    glow.position.y = 0.1;
+    glow.renderOrder = 3;
+    group.add(glow);
+    group.position.set(x, 0, z);
+    this.scene.add(group);
+    this.clouds.push({ group, puffs, x, z, ownerId, age: 0, grace: 1.4 });
+  }
+
+  update(dt, time) {
+    for (let i = this.clouds.length - 1; i >= 0; i--) {
+      const cloud = this.clouds[i];
+      cloud.age += dt;
+      if (cloud.grace > 0) cloud.grace -= dt;
+      const fade = cloud.age > 6.5 ? Math.max(0, 1 - (cloud.age - 6.5) / 1.5) : 1;
+      cloud.group.scale.setScalar(1 + Math.min(0.35, cloud.age * 0.07));
+      cloud.puffs.forEach((puff, j) => {
+        puff.position.y += Math.sin(time * 2.1 + j * 1.3) * dt * 0.35;
+        puff.material.opacity = 0.27 * fade;
+        puff.rotation.y += dt * (0.4 + (j % 3) * 0.2);
+      });
+      if (cloud.age > 8) {
+        this.scene.remove(cloud.group);
+        this.clouds.splice(i, 1);
+      }
+    }
+  }
+
+  // Owner id of a cloud covering (x,z), or -1. The dropper is safe in grace.
+  coveringOwner(kartId, x, z) {
+    for (const cloud of this.clouds) {
+      if (cloud.ownerId === kartId && cloud.grace > 0) continue;
+      if (cloud.ownerId === kartId) continue;
+      if (Math.hypot(cloud.x - x, cloud.z - z) < 3.6) return cloud.ownerId;
+    }
+    return -1;
+  }
+
+  clear() {
+    for (const cloud of this.clouds) this.scene.remove(cloud.group);
+    this.clouds = [];
+  }
+}
+
+// A woven ketupat diamond that orbits the kart while Ketupat Magnet is
+// active, with a soft green pull-ring on the asphalt.
+export function buildKetupatMagnet() {
+  const group = new THREE.Group();
+  const body = new THREE.Mesh(
+    new THREE.OctahedronGeometry(0.42),
+    new THREE.MeshStandardMaterial({
+      color: 0x5d9a3a, roughness: 0.55,
+      emissive: 0x2e6b1e, emissiveIntensity: 0.85, flatShading: true,
+    }));
+  body.scale.set(1, 1.25, 1);
+  group.add(body);
+  const weave = new THREE.LineSegments(
+    new THREE.EdgesGeometry(new THREE.OctahedronGeometry(0.44)),
+    new THREE.LineBasicMaterial({ color: 0xd8e8a8 }));
+  weave.scale.copy(body.scale);
+  group.add(weave);
+  const ring = new THREE.Mesh(
+    new THREE.RingGeometry(1.55, 1.78, 40),
+    new THREE.MeshBasicMaterial({
+      color: 0x9ad86a, transparent: true, opacity: 0.5,
+      blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
+    }));
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.y = -1.55;
+  ring.renderOrder = 4;
+  group.add(ring);
+  group.visible = false;
+  return group;
 }

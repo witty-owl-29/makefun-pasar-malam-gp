@@ -1,19 +1,54 @@
-// main.js — PASAR MALAM GP race director: 8 karts (you + 7 AI), 3 laps,
-// 4 items, 1 shortcut. Owns input, arcade kart physics, drift boost, lap /
+// main.js — PASAR MALAM GP V3 race director: 2 tracks (Pasar Malam +
+// Dermaga Senja), 3 modes (Grand Prix / Time Trial ghost / Battle Balon),
+// 4 garage karts whose stats change the physics, 8 racers, 6 items,
+// 1 shortcut. Owns input, arcade kart physics, drift boost, lap /
 // checkpoint / wrong-way logic, positions, cameras, menu -> countdown ->
 // race -> results flow, and the deterministic ?scene= poses used for the
 // entry screenshots (rendered by this same game code, never pasted images).
 
 import * as THREE from 'three';
 import { createPasarMalamTrack, nearestSampleIndex, samplePose } from './track.js';
-import { RACER_DEFS, buildKart } from './karts.js';
-import { ItemBoxes, OilSlicks, PetasanRockets, rollItem, ITEM_LABELS } from './items.js';
+import { RACER_DEFS, KART_TYPES, buildKart, buildBalloons } from './karts.js';
+import {
+  ItemBoxes, OilSlicks, PetasanRockets, SmokeClouds, buildKetupatMagnet,
+  rollItem, ITEM_LABELS,
+} from './items.js';
 import { RaceHud, showMenu, showPause, showResults, formatRaceTime } from './hud.js';
 import * as sfx from './audio.js';
 
 const TOTAL_LAPS = 3;
 const PLAYER_TOP_SPEED = 36;      // m/s, about 130 km/h on the HUD
 const BOOST_TOP_SPEED = 47;
+const BATTLE_TARGET = 6;
+const BATTLE_SECONDS = 150;
+
+// ------------------------------------------------------------ selection
+const params = new URLSearchParams(window.location.search);
+const sceneParam = params.get('scene');
+const SCENE_DEFAULTS = {
+  cover: { track: 'pasar', mode: 'gp' },
+  shortcut: { track: 'pasar', mode: 'gp' },
+  dermaga: { track: 'dermaga', mode: 'battle' },
+  finish: { track: 'pasar', mode: 'gp' },
+};
+const sceneDefaults = SCENE_DEFAULTS[sceneParam] || {};
+const selection = {
+  track: ['pasar', 'dermaga'].includes(params.get('track'))
+    ? params.get('track') : (sceneDefaults.track || 'pasar'),
+  mode: ['gp', 'tt', 'battle'].includes(params.get('mode'))
+    ? params.get('mode') : (sceneDefaults.mode || 'gp'),
+  kart: KART_TYPES.some((k) => k.id === params.get('kart'))
+    ? params.get('kart') : 'petir',
+};
+const playerKartType = KART_TYPES.find((k) => k.id === selection.kart);
+const TRACK_LABELS = { pasar: 'PASAR MALAM', dermaga: 'DERMAGA SENJA' };
+const MODE_LABELS = { gp: '🏁 GRAND PRIX', tt: '👻 TIME TRIAL', battle: '🎈 BATTLE BALON' };
+
+function navigateSelection(next) {
+  const merged = { ...selection, ...next };
+  const query = new URLSearchParams(merged);
+  window.location.href = `${window.location.pathname}?${query.toString()}`;
+}
 
 // ------------------------------------------------------------ renderer
 const canvas = document.getElementById('game-canvas');
@@ -36,24 +71,38 @@ window.addEventListener('resize', () => {
   renderer.setSize(window.innerWidth, window.innerHeight);
 });
 
-const track = createPasarMalamTrack(scene);
+const track = createPasarMalamTrack(scene, selection.track);
 const itemBoxes = new ItemBoxes(scene, track.itemBoxSpots);
 const oilSlicks = new OilSlicks(scene);
 const rockets = new PetasanRockets(scene);
-const hud = new RaceHud(track.samples);
+const smokeClouds = new SmokeClouds(scene);
+const hud = new RaceHud(track.samples, track.shortcut);
 
 // ------------------------------------------------------------ karts
 function makeKartState(def, id) {
-  const built = buildKart(def);
+  // The player drives the garage kart they picked: its colour, silhouette
+  // and stats replace the default red kart.
+  const effectiveDef = id === 0
+    ? { ...def, body: playerKartType.body, suit: playerKartType.suit,
+        helmet: playerKartType.helmet, shape: playerKartType.shape }
+    : def;
+  const built = buildKart(effectiveDef);
   scene.add(built.group);
+  const balloonRig = buildBalloons(effectiveDef.body);
+  built.group.add(balloonRig.group);
+  const magnetMesh = buildKetupatMagnet();
+  magnetMesh.position.y = 1.7;
+  built.group.add(magnetMesh);
   return {
-    id, def, name: def.name, isPlayer: id === 0,
+    id, def: effectiveDef, name: def.name, isPlayer: id === 0,
     group: built.group, wheels: built.wheels, steering: built.steering,
     driver: built.driver, flames: built.flames, shieldMesh: built.shield,
+    balloonRig, magnetMesh,
     x: 0, z: 0, heading: 0, vx: 0, vz: 0, steerVisual: 0,
     sampleIndex: 0, totalProgress: 0, lap: 1, lapStartProgress: 0,
     checkpointsPassed: 0, respawnIndex: 0, position: id + 1,
     heldItem: null, boostTimer: 0, shieldTimer: 0, spinTimer: 0,
+    magnetTimer: 0, inSmoke: false, smokePopCooldown: 0, balloons: 3,
     drifting: false, driftCharge: 0, offroad: false,
     aiSkill: 0.86 + (id % 7) * 0.022, aiLane: (id % 3 - 1) * 3.1,
     aiUseTimer: 0, finished: false, finishTime: null,
@@ -62,6 +111,24 @@ function makeKartState(def, id) {
 }
 const karts = RACER_DEFS.map((def, id) => makeKartState(def, id));
 const player = karts[0];
+
+// Time Trial ghost: a translucent copy of the player's kart replaying the
+// best recorded lap.
+const ghostBuilt = buildKart({ ...player.def, body: 0x9fd8e8, suit: 0x5a8ab0, helmet: 0xd8f0ff });
+ghostBuilt.group.traverse((node) => {
+  if (node.isMesh) {
+    node.material = node.material.clone();
+    node.material.transparent = true;
+    node.material.opacity = 0.34;
+    node.material.depthWrite = false;
+    node.castShadow = false;
+  }
+});
+ghostBuilt.group.visible = false;
+scene.add(ghostBuilt.group);
+const ghost = {
+  recording: [], bestRecording: null, lapStartTime: 0, recordTick: 0,
+};
 
 // Grid: pole position front-left, player starts last (8th) and fights up.
 function gridSlot(slot) {
@@ -80,10 +147,23 @@ function placeKart(kart, x, z, heading, sampleHint) {
   kart.group.rotation.set(0, heading, 0);
 }
 
+function refreshBalloons(kart) {
+  kart.balloonRig.group.visible = selection.mode === 'battle';
+  kart.balloonRig.balloons.forEach((holder, i) => {
+    holder.visible = i < kart.balloons;
+  });
+}
+
 function resetRace() {
   oilSlicks.clear();
   rockets.clear();
+  smokeClouds.clear();
   itemBoxes.reset();
+  ghost.recording = [];
+  ghost.bestRecording = null;
+  ghost.lapStartTime = 0;
+  ghostBuilt.group.visible = false;
+  document.getElementById('smoke-haze').classList.add('hidden');
   // AI take slots 0..6 in shuffled-but-fixed order; player is slot 7.
   const slotOrder = [7, 3, 1, 5, 0, 6, 2, 4];
   karts.forEach((kart, i) => {
@@ -98,16 +178,23 @@ function resetRace() {
     kart.respawnIndex = kart.sampleIndex;
     kart.heldItem = null;
     kart.boostTimer = 0; kart.shieldTimer = 0; kart.spinTimer = 0;
+    kart.magnetTimer = 0; kart.inSmoke = false; kart.smokePopCooldown = 0;
+    kart.balloons = 3;
     kart.drifting = false; kart.driftCharge = 0;
     kart.finished = false; kart.finishTime = null;
     kart.wrongWay = false; kart.wrongWayTimer = 0;
     kart.shieldMesh.visible = false;
+    kart.magnetMesh.visible = false;
+    kart.group.visible = selection.mode !== 'tt' || kart.isPlayer;
+    refreshBalloons(kart);
     kart.flames.forEach((f) => { f.visible = false; });
   });
   race.raceTime = 0;
   race.lapStartTime = 0;
   race.bestLap = null;
   race.lastLapTime = null;
+  race.battleScore = 0;
+  race.battleTimeLeft = BATTLE_SECONDS;
   updatePositions();
 }
 
@@ -121,6 +208,8 @@ const race = {
   bestLap: null,
   lastLapTime: null,
   sceneHud: null,
+  battleScore: 0,
+  battleTimeLeft: BATTLE_SECONDS,
   time: 0,
 };
 
@@ -152,6 +241,39 @@ document.getElementById('results-restart').addEventListener('click', () => {
   sfx.initAudioOnFirstGesture();
   startCountdown();
 });
+
+// Menu selectors: track / mode / garage kart. Picking one reloads the game
+// with that selection so the track, HUD and physics all match the choice.
+function wireMenuSelectors() {
+  document.querySelectorAll('#menu-tracks .pick').forEach((button) => {
+    button.classList.toggle('selected', button.dataset.track === selection.track);
+    button.addEventListener('click', () => navigateSelection({ track: button.dataset.track }));
+  });
+  document.querySelectorAll('#menu-modes .pick').forEach((button) => {
+    button.classList.toggle('selected', button.dataset.mode === selection.mode);
+    button.addEventListener('click', () => navigateSelection({ mode: button.dataset.mode }));
+  });
+  const garage = document.getElementById('menu-karts');
+  for (const kartType of KART_TYPES) {
+    const card = document.createElement('button');
+    card.type = 'button';
+    card.className = 'kart-card' + (kartType.id === selection.kart ? ' selected' : '');
+    card.dataset.kart = kartType.id;
+    const swatch = `#${kartType.body.toString(16).padStart(6, '0')}`;
+    const statRow = (label, value) =>
+      `<div class="stat-row"><span class="stat-name">${label}</span>` +
+      `<span class="stat-bar"><span class="stat-fill" style="display:block;width:${Math.round(value * 100)}%"></span></span></div>`;
+    card.innerHTML =
+      `<span class="kart-name"><span class="kart-swatch" style="background:${swatch}"></span>${kartType.name}</span>` +
+      `<div class="kart-blurb">${kartType.blurb}</div>` +
+      statRow('SPEED', kartType.speed) +
+      statRow('ACCEL', kartType.accel) +
+      statRow('HANDLING', kartType.handling);
+    card.addEventListener('click', () => navigateSelection({ kart: kartType.id }));
+    garage.appendChild(card);
+  }
+}
+wireMenuSelectors();
 
 function readInput() {
   if (inputOverride) return inputOverride;
@@ -196,7 +318,25 @@ function respawnKart(kart, announce = false) {
 }
 
 // ------------------------------------------------------------ items in play
-function spinKartOut(kart, cause) {
+function popBalloon(kart, attackerId, cause) {
+  if (selection.mode !== 'battle' || attackerId < 0 || attackerId === kart.id) return;
+  kart.balloons = Math.max(0, kart.balloons - 1);
+  if (attackerId === 0) {
+    race.battleScore++;
+    hud.showToast(`🎈 BALON ${kart.name} PECAH! SKOR ${race.battleScore}/${BATTLE_TARGET}`, 2.0);
+  } else if (kart.isPlayer) {
+    hud.showToast(`🎈 BALONMU PECAH! SISA ${kart.balloons}`, 2.0);
+  }
+  if (kart.balloons <= 0) {
+    kart.balloons = 3;
+    kart.spinTimer = Math.max(kart.spinTimer, 2.2);
+    if (kart.isPlayer) hud.showToast('🎈 BALON HABIS — ISI ULANG, HATI-HATI!', 2.2);
+  }
+  refreshBalloons(kart);
+  void cause;
+}
+
+function spinKartOut(kart, cause, attackerId = -1) {
   if (kart.shieldTimer > 0) {
     if (kart.isPlayer) hud.showToast('☂ SHIELD MENAHAN SERANGAN!', 1.8);
     return false;
@@ -206,6 +346,7 @@ function spinKartOut(kart, cause) {
   kart.vx *= 0.22;
   kart.vz *= 0.22;
   kart.boostTimer = 0;
+  popBalloon(kart, attackerId, cause);
   if (kart.isPlayer) {
     hud.showToast(cause === 'oil' ? '🛢 KENA MINYAK — BERPUTAR!' : '🧨 KENA PETASAN — BERPUTAR!', 2.0);
     sfx.playSpinHit();
@@ -230,14 +371,23 @@ function useHeldItem(kart) {
   } else if (item === 'rocket') {
     rockets.launch(kart.x + fx * 2.6, kart.z + fz * 2.6, kart.heading, kart.id);
     if (kart.isPlayer) { hud.showToast('🧨 PETASAN ROKET MELUNCUR!', 1.6); sfx.playRocketLaunch(); }
+  } else if (item === 'magnet') {
+    kart.magnetTimer = 8;
+    if (kart.isPlayer) { hud.showToast('🧲 KETUPAT MAGNET — ITEM BOX KETARIK!', 1.8); sfx.playItemPickup(); }
+  } else if (item === 'smoke') {
+    smokeClouds.drop(kart.x - fx * 3.4, kart.z - fz * 3.4, kart.id);
+    if (kart.isPlayer) { hud.showToast('💨 SAMBAL ASAP — RIVAL DI BELAKANG KENA!', 1.8); sfx.playOilDrop(); }
   }
   return true;
 }
 
+const ITEM_ICONS = {
+  turbo: '🌶', shield: '☂', oil: '🛢', rocket: '🧨', magnet: '🧲', smoke: '💨',
+};
 function giveItem(kart, item) {
   kart.heldItem = item;
   if (kart.isPlayer) {
-    hud.showToast(`${item === 'turbo' ? '🌶' : item === 'shield' ? '☂' : item === 'oil' ? '🛢' : '🧨'} ${ITEM_LABELS[item]} — SPACE!`, 2.0);
+    hud.showToast(`${ITEM_ICONS[item]} ${ITEM_LABELS[item]} — SPACE!`, 2.0);
     sfx.playItemPickup();
   } else {
     kart.aiUseTimer = 1.2 + Math.random() * 3.2;
@@ -277,17 +427,28 @@ function updateKartProgress(kart, dt) {
     if (kart.isPlayer) {
       const lapTime = race.raceTime - race.lapStartTime;
       race.lastLapTime = lapTime;
-      if (race.bestLap == null || lapTime < race.bestLap) race.bestLap = lapTime;
+      const isBest = race.bestLap == null || lapTime < race.bestLap;
+      if (isBest) race.bestLap = lapTime;
       race.lapStartTime = race.raceTime;
-      if (kart.lap === TOTAL_LAPS) {
-        hud.showToast('🏁 LAP TERAKHIR!', 2.4);
-        sfx.playLapChime();
-      } else if (kart.lap <= TOTAL_LAPS) {
-        hud.showToast(`LAP ${kart.lap}/${TOTAL_LAPS} — ${formatRaceTime(lapTime)}`, 2.4);
-        sfx.playLapChime();
+      if (selection.mode === 'tt') {
+        // The lap just driven becomes the ghost to beat next lap.
+        if (ghost.recording.length > 40) {
+          ghost.bestRecording = ghost.recording;
+          ghost.lapStartTime = race.raceTime;
+        }
+        ghost.recording = [];
+      }
+      if (selection.mode !== 'battle') {
+        if (kart.lap === TOTAL_LAPS) {
+          hud.showToast('🏁 LAP TERAKHIR!', 2.4);
+          sfx.playLapChime();
+        } else if (kart.lap <= TOTAL_LAPS) {
+          hud.showToast(`LAP ${kart.lap}/${TOTAL_LAPS} — ${formatRaceTime(lapTime)}`, 2.4);
+          sfx.playLapChime();
+        }
       }
     }
-    if (kart.lap > TOTAL_LAPS) {
+    if (kart.lap > TOTAL_LAPS && selection.mode !== 'battle') {
       kart.finished = true;
       kart.finishTime = race.raceTime;
       if (kart.isPlayer) finishRace();
@@ -318,15 +479,38 @@ function updatePositions() {
 
 function finishRace() {
   race.phase = 'finished';
-  const sorted = updatePositions();
-  const rows = sorted.map((kart) => ({
-    name: `${kart.position}. ${kart.name}`,
-    me: kart.isPlayer,
-    detail: kart.finished
-      ? formatRaceTime(kart.finishTime)
-      : `masih LAP ${Math.min(kart.lap, TOTAL_LAPS)}/${TOTAL_LAPS}`,
-  }));
-  const title = player.position === 1 ? '🏆 JUARA PASAR MALAM!' : `FINISH — POSISI ${player.position}/8`;
+  document.getElementById('smoke-haze').classList.add('hidden');
+  let title;
+  let rows;
+  if (selection.mode === 'tt') {
+    title = '👻 TIME TRIAL SELESAI!';
+    rows = [
+      { name: `1. KAMU (${playerKartType.name})`, me: true, detail: formatRaceTime(race.raceTime) },
+      { name: 'Best lap', me: false, detail: formatRaceTime(race.bestLap) },
+      { name: 'Track', me: false, detail: TRACK_LABELS[selection.track] },
+    ];
+  } else if (selection.mode === 'battle') {
+    title = race.battleScore >= BATTLE_TARGET
+      ? '🎈 JUARA BATTLE BALON!'
+      : `🎈 BATTLE SELESAI — SKOR ${race.battleScore}/${BATTLE_TARGET}`;
+    rows = [...karts]
+      .sort((a, b) => b.balloons - a.balloons)
+      .map((kart, i) => ({
+        name: `${i + 1}. ${kart.name}`,
+        me: kart.isPlayer,
+        detail: `🎈 ${kart.balloons}/3${kart.isPlayer ? ` · skor ${race.battleScore}` : ''}`,
+      }));
+  } else {
+    const sorted = updatePositions();
+    rows = sorted.map((kart) => ({
+      name: `${kart.position}. ${kart.name}`,
+      me: kart.isPlayer,
+      detail: kart.finished
+        ? formatRaceTime(kart.finishTime)
+        : `masih LAP ${Math.min(kart.lap, TOTAL_LAPS)}/${TOTAL_LAPS}`,
+    }));
+    title = player.position === 1 ? '🏆 JUARA PASAR MALAM!' : `FINISH — POSISI ${player.position}/8`;
+  }
   showResults(true, title, rows, race.bestLap);
   hud.setCenterText('');
   sfx.playFinishFanfare();
@@ -354,14 +538,18 @@ function stepPlayerKart(kart, input, dt) {
     }
   }
 
+  // Garage stats really drive the physics: handling = steering rate.
+  const stats = playerKartType;
   if (kart.spinTimer > 0) {
     kart.spinTimer -= dt;
     kart.heading += dt * 8.5 * Math.max(0.25, kart.spinTimer / 1.7);
   } else {
     const speedFactor = Math.min(1, Math.abs(forwardSpeed) / 13) *
       (1 - Math.min(0.42, Math.abs(forwardSpeed) / 130));
-    const steerRate = 1.72 * (kart.drifting ? 1.5 : 1);
-    kart.heading += steer * steerRate * speedFactor * dt * (forwardSpeed < -0.5 ? -1 : 1);
+    const steerRate = (1.38 + stats.handling * 0.62) * (kart.drifting ? 1.5 : 1);
+    const smokeWobble = kart.inSmoke ? Math.sin(race.time * 9) * 0.55 : 0;
+    kart.heading += (steer * steerRate + smokeWobble) * speedFactor * dt *
+      (forwardSpeed < -0.5 ? -1 : 1);
   }
 
   const nfx = Math.sin(kart.heading), nfz = Math.cos(kart.heading);
@@ -373,10 +561,12 @@ function stepPlayerKart(kart, input, dt) {
   const inShortcut = track.distToShortcut(kart.x, kart.z) < track.shortcut.width / 2 + 1.1;
   kart.offroad = (kart.trackDist ?? 0) > track.trackWidth / 2 + 1.6 && !inShortcut;
 
-  let maxSpeed = boosting ? BOOST_TOP_SPEED : PLAYER_TOP_SPEED;
-  if (kart.offroad && !boosting) maxSpeed = 17;
+  // Speed stat = top speed, accel stat = launch out of corners.
+  let maxSpeed = boosting ? BOOST_TOP_SPEED : 32.5 + stats.speed * 7;
+  if (kart.offroad && !boosting) maxSpeed = Math.min(maxSpeed, 17);
+  if (kart.inSmoke && !boosting) maxSpeed = Math.min(maxSpeed, 19);
   if (input.gas && kart.spinTimer <= 0) {
-    const accel = boosting ? 34 : 25;
+    const accel = boosting ? 34 : 19 + stats.accel * 11;
     kart.vx += nfx * accel * dt;
     kart.vz += nfz * accel * dt;
   }
@@ -393,13 +583,14 @@ function stepPlayerKart(kart, input, dt) {
   const fSpeed = kart.vx * nfx + kart.vz * nfz;
   let latX = kart.vx - nfx * fSpeed;
   let latZ = kart.vz - nfz * fSpeed;
-  const grip = kart.drifting ? 1.7 : 8.5;
+  const grip = kart.drifting ? 1.7 : 6.8 + stats.handling * 3.2;
   const latKeep = Math.exp(-grip * dt);
   latX *= latKeep; latZ *= latKeep;
   let newForward = fSpeed;
   const drag = kart.offroad ? 0.55 : 0.16;
   newForward *= Math.exp(-drag * dt);
-  if (newForward > maxSpeed) newForward += (maxSpeed - newForward) * Math.min(1, dt * 2.2);
+  if (newForward > maxSpeed) newForward += (maxSpeed - newForward) * Math.min(1, dt * 3.2);
+  newForward = Math.min(newForward, maxSpeed + 2.5);
   if (newForward < -11) newForward = -11;
   kart.vx = nfx * newForward + latX;
   kart.vz = nfz * newForward + latZ;
@@ -439,6 +630,7 @@ function stepAiKart(kart, dt) {
   const gap = player.totalProgress - kart.totalProgress;
   targetSpeed *= 1 + Math.max(-0.05, Math.min(0.09, gap / 2600));
   if (kart.boostTimer > 0) targetSpeed = BOOST_TOP_SPEED * 0.96;
+  if (kart.inSmoke) targetSpeed = Math.min(targetSpeed, 15);
   if (kart.finished) targetSpeed = Math.min(targetSpeed, 20);
 
   const fx = Math.sin(kart.heading), fz = Math.cos(kart.heading);
@@ -462,8 +654,9 @@ function stepAiKart(kart, dt) {
 }
 
 function resolveCollisions() {
+  const active = selection.mode === 'tt' ? [player] : karts;
   // Static colliders (stalls, crates, poles, gantry, ferris).
-  for (const kart of karts) {
+  for (const kart of active) {
     for (const c of track.colliders) {
       const dx = kart.x - c.x, dz = kart.z - c.z;
       const d2 = dx * dx + dz * dz;
@@ -482,9 +675,9 @@ function resolveCollisions() {
     }
   }
   // Kart vs kart: soft bodywork shove.
-  for (let i = 0; i < karts.length; i++) {
-    for (let j = i + 1; j < karts.length; j++) {
-      const a = karts[i], b = karts[j];
+  for (let i = 0; i < active.length; i++) {
+    for (let j = i + 1; j < active.length; j++) {
+      const a = active[i], b = active[j];
       const dx = b.x - a.x, dz = b.z - a.z;
       const d2 = dx * dx + dz * dz;
       if (d2 < 4.4 && d2 > 0.0001) {
@@ -535,27 +728,81 @@ function stepSimulation(dt) {
   }
 
   if (race.phase === 'racing') race.raceTime += dt;
+  const active = selection.mode === 'tt' ? [player] : karts;
   const input = readInput();
   if (race.phase === 'racing') stepPlayerKart(player, input, dt);
   else stepAiKart(player, dt); // victory cruise after finishing
-  for (const kart of karts) if (!kart.isPlayer) stepAiKart(kart, dt);
+  if (selection.mode !== 'tt') {
+    for (const kart of karts) if (!kart.isPlayer) stepAiKart(kart, dt);
+  }
   resolveCollisions();
 
-  for (const kart of karts) {
-    updateKartProgress(kart, dt);
-    if (!kart.heldItem && itemBoxes.tryPickup(kart.x, kart.z)) {
-      giveItem(kart, rollItem(kart.position));
+  // Sambal Asap coverage: slow + wobble, battle balloon pop, player haze.
+  for (const kart of active) {
+    if (kart.magnetTimer > 0) kart.magnetTimer -= dt;
+    if (kart.smokePopCooldown > 0) kart.smokePopCooldown -= dt;
+    const smokeOwner = smokeClouds.coveringOwner(kart.id, kart.x, kart.z);
+    kart.inSmoke = smokeOwner >= 0;
+    if (kart.inSmoke && kart.smokePopCooldown <= 0 && kart.shieldTimer <= 0) {
+      popBalloon(kart, smokeOwner, 'smoke');
+      kart.smokePopCooldown = 3;
     }
-    if (oilSlicks.hitTest(kart.id, kart.x, kart.z)) spinKartOut(kart, 'oil');
+  }
+  document.getElementById('smoke-haze')
+    .classList.toggle('hidden', !(player.inSmoke && race.phase === 'racing'));
+
+  for (const kart of active) {
+    updateKartProgress(kart, dt);
+    if (!kart.heldItem) {
+      const radius = kart.magnetTimer > 0 ? 16 : 2.1;
+      if (itemBoxes.tryPickup(kart.x, kart.z, radius)) {
+        if (kart.magnetTimer > 0) kart.magnetTimer = 0;
+        giveItem(kart, rollItem(kart.position));
+      }
+    }
+    const oilOwner = oilSlicks.hitOwner(kart.id, kart.x, kart.z);
+    if (oilOwner >= 0) spinKartOut(kart, 'oil', oilOwner);
   }
   oilSlicks.update(dt);
-  rockets.update(dt, karts.map((k) => ({ id: k.id, x: k.x, z: k.z })), (victimId) => {
-    spinKartOut(karts[victimId], 'rocket');
+  smokeClouds.update(dt, race.time);
+  rockets.update(dt, active.map((k) => ({ id: k.id, x: k.x, z: k.z })), (victimId, ownerId) => {
+    spinKartOut(karts[victimId], 'rocket', ownerId);
     if (victimId !== 0) hud.showToast(`🧨 ${karts[victimId].name} KENA PETASAN!`, 1.8);
   });
   itemBoxes.update(race.time, dt);
   track.updateTrackAnimation(race.time, dt);
   updatePositions();
+
+  // Time Trial ghost: record this lap, replay the best one.
+  if (selection.mode === 'tt' && race.phase === 'racing') {
+    ghost.recordTick++;
+    if (ghost.recordTick % 3 === 0) {
+      ghost.recording.push({ x: player.x, z: player.z, heading: player.heading });
+    }
+    if (ghost.bestRecording && ghost.bestRecording.length > 1) {
+      const t = (race.raceTime - ghost.lapStartTime) / 0.05;
+      const i = Math.min(ghost.bestRecording.length - 2, Math.max(0, Math.floor(t)));
+      const frac = Math.min(1, Math.max(0, t - i));
+      const a = ghost.bestRecording[i];
+      const b = ghost.bestRecording[i + 1];
+      ghostBuilt.group.visible = t < ghost.bestRecording.length;
+      ghostBuilt.group.position.set(
+        a.x + (b.x - a.x) * frac, 0, a.z + (b.z - a.z) * frac);
+      let dh = b.heading - a.heading;
+      while (dh > Math.PI) dh -= Math.PI * 2;
+      while (dh < -Math.PI) dh += Math.PI * 2;
+      ghostBuilt.group.rotation.y = a.heading + dh * frac;
+    }
+  }
+
+  // Battle Balon clock + win check.
+  if (selection.mode === 'battle' && race.phase === 'racing') {
+    race.battleTimeLeft -= dt;
+    if (race.battleScore >= BATTLE_TARGET || race.battleTimeLeft <= 0) {
+      race.battleTimeLeft = Math.max(0, race.battleTimeLeft);
+      finishRace();
+    }
+  }
   syncKartMeshes(dt);
 }
 
@@ -589,6 +836,19 @@ function syncKartMeshes(dt) {
       const pulse = 1 + Math.sin(race.time * 5.2) * 0.035;
       kart.shieldMesh.scale.set(pulse, pulse, pulse);
       kart.shieldMesh.rotation.y = race.time * 0.7;
+    }
+    // Ketupat magnet orbits the kart while active.
+    kart.magnetMesh.visible = kart.magnetTimer > 0;
+    if (kart.magnetTimer > 0) {
+      const ang = race.time * 3.4 + kart.id;
+      kart.magnetMesh.scale.setScalar(0.78);
+      kart.magnetMesh.position.set(Math.cos(ang) * 1.12, 1.55 + Math.sin(race.time * 5) * 0.12, Math.sin(ang) * 1.12);
+      kart.magnetMesh.rotation.y = race.time * 4.2;
+    }
+    // Battle balloons bob and sway above the kart.
+    if (kart.balloonRig.group.visible) {
+      kart.balloonRig.group.position.y = Math.sin(race.time * 3.1 + kart.id * 1.4) * 0.09;
+      kart.balloonRig.group.rotation.z = Math.sin(race.time * 2.3 + kart.id) * 0.07 - kart.steerVisual * 0.12;
     }
   }
 }
@@ -644,11 +904,18 @@ function refreshHud(dt) {
     x: kart.x, z: kart.z, me: kart.isPlayer,
     color: `#${kart.def.body.toString(16).padStart(6, '0')}`,
   }));
+  const labels = {
+    mode: selection.mode,
+    modeLabel: MODE_LABELS[selection.mode],
+    trackLabel: TRACK_LABELS[selection.track],
+    kartLabel: playerKartType.name,
+  };
   if (race.sceneHud) {
-    hud.update({ ...race.sceneHud, kartDots: dots }, dt);
+    hud.update({ ...labels, ...race.sceneHud, kartDots: dots }, dt);
     return;
   }
   hud.update({
+    ...labels,
     lap: Math.min(player.lap, TOTAL_LAPS),
     position: player.position,
     raceTime: race.raceTime,
@@ -656,13 +923,18 @@ function refreshHud(dt) {
     heldItem: player.heldItem,
     speedKmh,
     wrongWay: player.wrongWay,
+    balloons: player.balloons,
+    score: race.battleScore,
+    timeLeft: race.battleTimeLeft,
+    ghostActive: !!ghost.bestRecording,
     kartDots: dots,
   }, dt);
   sfx.updateEngineSound(Math.min(1, speedKmh / 150), race.phase === 'racing');
 }
 
 // ------------------------------------------------------------ screenshot scenes
-// Deterministic poses rendered by the real game: ?scene=cover|shortcut|items|finish
+// Deterministic poses rendered by the real game:
+// ?scene=cover|shortcut|dermaga|finish
 function setupScene(name) {
   resetRace();
   race.phase = 'scene';
@@ -671,18 +943,42 @@ function setupScene(name) {
   hud.show();
   hud.setCenterText('');
   const sc = track.shortcut;
+  race.time = 12.5; // settled lantern/firework phase for stills
 
   if (name === 'cover') {
-    // Player red kart biggest in the foreground, full 8-kart grid, FINISH
-    // gantry ahead, warung + string lights both sides, ferris wheel left.
+    // HERO: a live race, not the grid. The whole 8-kart pack is tight on
+    // the start straight at speed, player boosting in the foreground,
+    // FINISH gantry + lit ferris wheel + glowing warung ahead, lantern
+    // spans overhead, wet streaks on the asphalt, no item box in the way.
+    const pose = samplePose(track.samples, 664, -1.1);
+    placeKart(player, pose.x, pose.z, pose.heading, 664);
+    player.boostTimer = 2.4;
+    player.magnetTimer = 6;
+    player.heldItem = 'magnet';
+    player.vx = pose.tx * 30; player.vz = pose.tz * 30;
+    const pack = [
+      [676, 2.7], [672, -4.3], [668, 3.6], [660, -4.0],
+      [682, -1.6], [666, 5.4], [688, 3.4],
+    ];
+    karts.slice(1).forEach((kart, i) => {
+      const p = samplePose(track.samples, pack[i][0], pack[i][1]);
+      placeKart(kart, p.x, p.z, p.heading, pack[i][0]);
+      kart.vx = p.tx * 29; kart.vz = p.tz * 29;
+    });
+    karts[1].shieldTimer = 8;
+    karts[2].boostTimer = 2.4;
+    karts[5].boostTimer = 2.4;
     race.sceneHud = {
-      lap: 1, position: 8, raceTime: 0, bestLap: null,
-      heldItem: null, speedKmh: 0, wrongWay: false,
+      lap: 2, position: 3, raceTime: 38.4, bestLap: 24.12,
+      heldItem: 'magnet', speedKmh: 108, wrongWay: false,
     };
-    const px = player.x, pz = player.z;
     sceneCamera = {
-      pos: new THREE.Vector3(px - 7.7, 3.35, pz + 4.3),
-      look: new THREE.Vector3(px + 25, 2.5, pz - 5.2),
+      pos: new THREE.Vector3(
+        pose.x - pose.tx * 10.4 + pose.nx * 5.2, 3.8,
+        pose.z - pose.tz * 10.4 + pose.nz * 5.2),
+      look: new THREE.Vector3(
+        pose.x + pose.tx * 26 - pose.nx * 4.5, 2.8,
+        pose.z + pose.tz * 26 - pose.nz * 4.5),
       fov: 58,
     };
   } else if (name === 'shortcut') {
@@ -691,11 +987,15 @@ function setupScene(name) {
     const heading = Math.atan2(sc.ux, sc.uz);
     placeKart(player, px, pz, heading, 560);
     player.boostTimer = 2.4;
-    player.heldItem = 'turbo';
+    player.heldItem = 'smoke';
     player.vx = sc.ux * 30; player.vz = sc.uz * 30;
+    // Sambal Asap bank hanging over the alley ahead-left, dropped by a rival.
+    smokeClouds.drop(
+      sc.ax + sc.dx * 0.40 - sc.nx * 2.4, sc.az + sc.dz * 0.40 - sc.nz * 2.4, 1);
     // Rival ahead in the alley, others spread on the circuit.
     const rival = karts[1];
     placeKart(rival, sc.ax + sc.dx * 0.56 - sc.nx * 1.2, sc.az + sc.dz * 0.56 - sc.nz * 1.2, heading, 600);
+    rival.shieldTimer = 8;
     const poses = [[300, -3], [380, 3], [150, 2], [470, -2], [80, -3], [640, 2]];
     karts.slice(2).forEach((kart, i) => {
       const pose = samplePose(track.samples, poses[i][0], poses[i][1]);
@@ -703,51 +1003,55 @@ function setupScene(name) {
     });
     race.sceneHud = {
       lap: 2, position: 5, raceTime: 41.2, bestLap: 24.86,
-      heldItem: 'turbo', speedKmh: 118, wrongWay: false,
+      heldItem: 'smoke', speedKmh: 118, wrongWay: false,
     };
     sceneCamera = {
       pos: new THREE.Vector3(px - sc.ux * 7.7 + sc.nx * 2.3, 3.0, pz - sc.uz * 7.7 + sc.nz * 2.3),
       look: new THREE.Vector3(px + sc.ux * 24, 2.6, pz + sc.uz * 24),
       fov: 58,
     };
-  } else if (name === 'items') {
-    // Start straight heading east: FINISH gantry + ferris wheel ahead,
-    // item-box row in front, oil slick behind, rocket chasing the leader.
-    const pose = samplePose(track.samples, 654, -0.8);
-    placeKart(player, pose.x, pose.z, pose.heading, 654);
-    player.shieldTimer = 8;
-    player.heldItem = 'shield';
-    player.vx = pose.tx * 24; player.vz = pose.tz * 24;
-    const ahead = samplePose(track.samples, 679, 2.2);
-    placeKart(karts[1], ahead.x, ahead.z, ahead.heading, 679);
-    const beside = samplePose(track.samples, 674, -4.4);
-    placeKart(karts[2], beside.x, beside.z, beside.heading, 674);
-    const behind = samplePose(track.samples, 632, 3.4);
-    placeKart(karts[3], behind.x, behind.z, behind.heading, 626);
-    const rest = [[150, 2], [210, -3], [60, 3], [420, -2]];
-    karts.slice(4).forEach((kart, i) => {
-      const p = samplePose(track.samples, rest[i][0], rest[i][1]);
-      placeKart(kart, p.x, p.z, p.heading, rest[i][0]);
+  } else if (name === 'dermaga') {
+    // Track 2 + Battle Balon proof: the pack fights on Dermaga Senja's
+    // east bend, balloons over every kart, harbour water and lantern
+    // boats beyond the kerb, lighthouse beam sweeping behind.
+    const pose = samplePose(track.samples, 176, -1.0);
+    placeKart(player, pose.x, pose.z, pose.heading, 176);
+    player.heldItem = 'rocket';
+    player.vx = pose.tx * 26; player.vz = pose.tz * 26;
+    const pack = [
+      [188, 2.6], [184, -4.2], [192, 3.6], [180, -4.4],
+      [196, -1.4], [186, 0.6], [202, 3.2],
+    ];
+    karts.slice(1).forEach((kart, i) => {
+      const p = samplePose(track.samples, pack[i][0], pack[i][1]);
+      placeKart(kart, p.x, p.z, p.heading, pack[i][0]);
+      kart.vx = p.tx * 25; kart.vz = p.tz * 25;
     });
-    // Oil slick behind-left of the player, petasan rocket mid-flight.
-    const oilPose = samplePose(track.samples, 661, -1.7);
-    oilSlicks.drop(oilPose.x, oilPose.z, 3);
-    const rocketPose = samplePose(track.samples, 671, 1.1);
+    karts[1].balloons = 2;
+    karts[3].balloons = 1;
+    karts[2].shieldTimer = 8;
+    karts.forEach((kart) => refreshBalloons(kart));
+    const rocketPose = samplePose(track.samples, 183, 1.2);
     rockets.launch(rocketPose.x, rocketPose.z, rocketPose.heading, 0);
+    race.battleScore = 2;
     race.sceneHud = {
-      lap: 2, position: 3, raceTime: 44.7, bestLap: 23.86,
-      heldItem: 'shield', speedKmh: 96, wrongWay: false,
+      lap: 1, position: 3, raceTime: 54, bestLap: null,
+      heldItem: 'rocket', speedKmh: 94, wrongWay: false,
+      balloons: 3, score: 2, timeLeft: 96,
     };
     sceneCamera = {
-      pos: new THREE.Vector3(pose.x - pose.tx * 7.6 + pose.nx * 3.9, 3.1, pose.z - pose.tz * 7.6 + pose.nz * 3.9),
-      look: new THREE.Vector3(pose.x + pose.tx * 25, 2.3, pose.z + pose.tz * 25),
+      pos: new THREE.Vector3(
+        pose.x - pose.tx * 10.2 + pose.nx * 5.0, 3.9,
+        pose.z - pose.tz * 10.2 + pose.nz * 5.0),
+      look: new THREE.Vector3(pose.x + pose.tx * 26, 2.8, pose.z + pose.tz * 26),
       fov: 58,
     };
   } else if (name === 'finish') {
     const pose = samplePose(track.samples, 3, -1.2);
     placeKart(player, pose.x, pose.z, pose.heading, 3);
+    player.boostTimer = 2.4;
     player.vx = pose.tx * 33; player.vz = pose.tz * 33;
-    const rivals = [[-20, 2.8], [-34, -3.2], [-48, 1.4], [-64, -1.8], [120, 2], [240, -2], [420, 3]];
+    const rivals = [[-16, 2.8], [-28, -3.2], [-42, 1.4], [-58, -1.8], [120, 2], [240, -2], [420, 3]];
     karts.slice(1).forEach((kart, i) => {
       const p = samplePose(track.samples, rivals[i][0], rivals[i][1]);
       placeKart(kart, p.x, p.z, p.heading, rivals[i][0]);
@@ -756,9 +1060,10 @@ function setupScene(name) {
       lap: 3, position: 1, raceTime: 74.1, bestLap: 23.42,
       heldItem: null, speedKmh: 121, wrongWay: false,
     };
+    // Close to the leader as they cross under the gantry.
     sceneCamera = {
-      pos: new THREE.Vector3(pose.x + pose.tx * 13.8 + pose.nx * 8.1, 4.15, pose.z + pose.tz * 13.8 + pose.nz * 8.1),
-      look: new THREE.Vector3(pose.x - pose.tx * 7.5, 2.0, pose.z - pose.tz * 7.5),
+      pos: new THREE.Vector3(pose.x + pose.tx * 14.5 + pose.nx * 7.2, 4.6, pose.z + pose.tz * 14.5 + pose.nz * 7.2),
+      look: new THREE.Vector3(pose.x - pose.tx * 6.5, 2.2, pose.z - pose.tz * 6.5),
       fov: 56,
     };
   }
@@ -768,9 +1073,8 @@ function setupScene(name) {
 }
 
 // ------------------------------------------------------------ boot + loop
-const sceneParam = new URLSearchParams(window.location.search).get('scene');
 resetRace();
-if (sceneParam && ['cover', 'shortcut', 'items', 'finish'].includes(sceneParam)) {
+if (sceneParam && ['cover', 'shortcut', 'dermaga', 'finish'].includes(sceneParam)) {
   setupScene(sceneParam);
 } else {
   race.phase = 'menu';
@@ -790,6 +1094,7 @@ function frame(now) {
   if (race.phase === 'scene') {
     race.time += dt;
     itemBoxes.update(race.time, dt);
+    smokeClouds.update(dt, race.time);
     track.updateTrackAnimation(race.time, dt);
     syncKartMeshes(dt);
     updateCamera(dt);
@@ -815,6 +1120,17 @@ window.__pasarMalam = {
       phase: race.phase,
       raceTime: race.raceTime,
       bestLap: race.bestLap,
+      selection: { ...selection },
+      kartType: {
+        id: playerKartType.id, name: playerKartType.name,
+        speed: playerKartType.speed, accel: playerKartType.accel,
+        handling: playerKartType.handling,
+        topSpeed: 32.5 + playerKartType.speed * 7,
+      },
+      battleScore: race.battleScore,
+      battleTimeLeft: race.battleTimeLeft,
+      ghostActive: !!ghost.bestRecording,
+      ghostVisible: ghostBuilt.group.visible,
       player: {
         x: player.x, z: player.z, heading: player.heading,
         speed: Math.hypot(player.vx, player.vz),
@@ -822,6 +1138,8 @@ window.__pasarMalam = {
         sampleIndex: player.sampleIndex, totalProgress: player.totalProgress,
         heldItem: player.heldItem, boostTimer: player.boostTimer,
         shieldTimer: player.shieldTimer, spinTimer: player.spinTimer,
+        magnetTimer: player.magnetTimer, inSmoke: player.inSmoke,
+        balloons: player.balloons,
         wrongWay: player.wrongWay, offroad: player.offroad,
         finished: player.finished,
       },
@@ -830,9 +1148,11 @@ window.__pasarMalam = {
         sampleIndex: k.sampleIndex, totalProgress: k.totalProgress,
         spinTimer: k.spinTimer, shieldTimer: k.shieldTimer,
         heldItem: k.heldItem, finished: k.finished,
+        balloons: k.balloons, inSmoke: k.inSmoke, visible: k.group.visible,
       })),
       oilSlicks: oilSlicks.slicks.length,
       rockets: rockets.rockets.length,
+      smokeClouds: smokeClouds.clouds.length,
       resultsVisible: !document.getElementById('results').classList.contains('hidden'),
     };
   },

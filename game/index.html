@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>PASAR MALAM GP — 8 Racers · 3 Laps · 4 Items · 1 Shortcut</title>
+<title>PASAR MALAM GP — 2 Tracks · 3 Modes · 4 Karts · 8 Racers · 6 Items · 1 Shortcut</title>
 <link rel="stylesheet" href="style.css">
 <script type="importmap">
 { "imports": { "three": "./vendor/three.min.js" } }
@@ -11,12 +11,14 @@
 </head>
 <body>
 <canvas id="game-canvas"></canvas>
+<div id="smoke-haze" class="hidden"></div>
 
 <div id="hud" class="hidden">
   <div id="hud-top-left" class="hud-panel">
     <div id="hud-lap">LAP 1/3</div>
     <div id="hud-pos">POS 8/8</div>
   </div>
+  <div id="hud-mode">🏁 GRAND PRIX · PASAR MALAM · MERAH PETIR</div>
   <div id="hud-top-right" class="hud-panel">
     <div id="hud-time">0:00.00</div>
     <div id="hud-best">BEST --:--.--</div>
@@ -39,14 +41,31 @@
   <div id="menu-card">
     <div id="menu-kicker">BALAP KART SENJA DI PASAR MALAM</div>
     <h1>PASAR MALAM GP</h1>
-    <div id="menu-subtitle">8 Racers · 3 Laps · 4 Items · 1 Shortcut</div>
+    <div id="menu-subtitle">2 Tracks · 3 Modes · 4 Karts · 8 Racers · 6 Items · 1 Shortcut</div>
+
+    <div class="menu-row-label">TRACK</div>
+    <div id="menu-tracks" class="menu-row">
+      <button type="button" class="pick" data-track="pasar">🎡 PASAR MALAM</button>
+      <button type="button" class="pick" data-track="dermaga">⛵ DERMAGA SENJA</button>
+    </div>
+
+    <div class="menu-row-label">MODE</div>
+    <div id="menu-modes" class="menu-row">
+      <button type="button" class="pick" data-mode="gp">🏁 GRAND PRIX</button>
+      <button type="button" class="pick" data-mode="tt">👻 TIME TRIAL</button>
+      <button type="button" class="pick" data-mode="battle">🎈 BATTLE BALON</button>
+    </div>
+
+    <div class="menu-row-label">GARASI — PILIH KART</div>
+    <div id="menu-karts"></div>
+
     <div id="menu-items">
-      <span>🌶 Cabai Turbo</span><span>☂ Payung Shield</span><span>🛢 Minyak</span><span>🧨 Petasan Roket</span>
+      <span>🌶 Cabai Turbo</span><span>☂ Payung Shield</span><span>🛢 Minyak</span>
+      <span>🧨 Petasan Roket</span><span>🧲 Ketupat Magnet</span><span>💨 Sambal Asap</span>
     </div>
     <div id="menu-controls">
-      <div><b>WASD / Panah</b> gas · rem · belok</div>
-      <div><b>Shift</b> drift (lepas = boost) &nbsp; <b>Space</b> pakai item</div>
-      <div><b>R</b> respawn &nbsp; <b>P</b> pause &nbsp; <b>M</b> mute</div>
+      <b>WASD / Panah</b> gas · rem · belok &nbsp; <b>Shift</b> drift = boost &nbsp;
+      <b>Space</b> item &nbsp; <b>R</b> respawn &nbsp; <b>P</b> pause &nbsp; <b>M</b> mute
       <div class="menu-tip">Gang <b>JALAN PINTAS</b> memotong tikungan — sempit, awas peti!</div>
     </div>
     <button id="menu-start" type="button">▶ &nbsp;MULAI BALAP&nbsp; (Enter)</button>

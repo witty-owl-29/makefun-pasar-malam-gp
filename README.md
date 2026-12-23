@@ -2,17 +2,18 @@
 [![make.fun rank](https://make.fun/badge/best-kart-racer-game-20261222-1600/witty-owl-29/makefun-pasar-malam-gp/rank.svg)](https://make.fun/bounty/best-kart-racer-game-20261222-1600)
 [![make.fun reward](https://make.fun/badge/best-kart-racer-game-20261222-1600/witty-owl-29/makefun-pasar-malam-gp/reward.svg)](https://make.fun/bounty/best-kart-racer-game-20261222-1600)
 
-# PASAR MALAM GP — 8 Racers · 3 Laps · 4 Items · 1 Shortcut
+# PASAR MALAM GP — 2 Tracks · 3 Modes · 4 Karts · 8 Racers · 6 Items · 1 Shortcut
 
 A dusk kart racer through an Indonesian night market, built for make.fun's
 [best kart racer game](https://make.fun/bounty/best-kart-racer-game-20261222-1600) bounty.
-You start last on an 8-kart grid under the FINISH gantry, race 3 laps past
-warung stalls, string lights and a ferris wheel, grab item boxes, and decide
-whether the narrow **JALAN PINTAS** alley between the stalls is worth the crates.
+Pick a track, a mode and a garage kart in the menu, then race past glowing
+warung stalls, lantern spans and fireworks — and decide whether the narrow
+**JALAN PINTAS** alley between the stalls is worth the crates.
 
 ## How to play
 
 Open `game/index.html` in a desktop browser (fully offline, Three.js vendored).
+Choose track / mode / kart in the menu, then press Enter.
 
 | Key | Action |
 | --- | --- |
@@ -26,33 +27,51 @@ Open `game/index.html` in a desktop browser (fully offline, Three.js vendored).
 
 ## What's in the race
 
-- **8 racers** — you (red kart) against 7 AI drivers with distinct colours,
-  racing lines, corner braking and mild rubber-banding. Live position 1–8.
-- **3 laps** — checkpoint sectors around the circuit, lap counter, race clock,
-  best-lap tracking, wrong-way warning, respawn, finish classification.
-- **4 items** from floating item boxes (they respawn):
+- **2 tracks** — **Pasar Malam** (warung stalls, LED ferris wheel, crowd
+  behind bamboo fences) and **Dermaga Senja** (a tighter harbour loop with
+  a striped lighthouse and rotating beam, lantern fishing boats, piers and
+  dusk water). Both share the JALAN PINTAS shortcut alley.
+- **3 modes** — **Grand Prix** (3 laps, 8 racers, live position),
+  **Time Trial** (solo against a translucent ghost of your best lap),
+  **Battle Balon** (every kart carries 3 balloons; pop 6 rival balloons
+  with items before the 2:30 clock runs out).
+- **4 garage karts** with stat bars that really change the physics —
+  Merah Petir (balanced), Biru Samudra (top speed), Kuning Sate
+  (acceleration), Hijau Bambu (handling). Speed sets top speed, accel sets
+  launch, handling sets steering rate and grip.
+- **8 racers** in Grand Prix and Battle — you against 7 AI drivers with
+  distinct colours, racing lines, corner braking and mild rubber-banding.
+- **6 items** from floating lantern item boxes (they respawn):
   - 🌶 **Cabai Turbo** — chilli boost with exhaust flames
-  - ☂ **Payung Shield** — umbrella bubble that blocks spins
+  - ☂ **Payung Shield** — thin umbrella dome that blocks spins and pops
   - 🛢 **Minyak** — oil slick dropped behind you; rivals spin out
   - 🧨 **Petasan Roket** — firework rocket that homes to the kart ahead
+  - 🧲 **Ketupat Magnet** — orbiting ketupat that pulls the next item box
+    to you from far away
+  - 💨 **Sambal Asap** — chilli-smoke cloud that slows and wobbles rivals
+    who drive through it
 - **1 shortcut** — the JALAN PINTAS alley cuts the west bend between warung
-  stalls; it is narrow and stacked with crates, so it rewards a clean line.
-- Dusk pasar malam scene: striped warung canopies with painted signs
-  (SATE, ES TEH, JAGUNG, MARTABAK, KOPI…), lanterns, string lights, a turning
-  ferris wheel, lamp posts, tire stacks, houses and rounded green mountains.
+  stalls, with a painted wooden sign, glowing chevrons on the asphalt and
+  a dashed line on the minimap. It is narrow and stacked with crates.
+- Dusk scene: striped warung canopies with painted signs (SATE, NASI
+  GORENG, MARTABAK, IKAN BAKAR…), cooking smoke, bunting, paper lanterns
+  and bulbs on sagging black cables, fireworks, palms and banyans,
+  gerobak carts, wet-asphalt light streaks, rounded green mountains.
 - Synthesized WebAudio: engine, countdown, pickup, boost, rocket, fanfare.
 
 ## Project layout
 
-- `game/index.html` + `game/style.css` — page, HUD and menu
-- `game/src/main.js` — race director: physics, AI, laps, cameras, scenes
-- `game/src/track.js` — circuit, warung stalls, ferris wheel, shortcut alley
-- `game/src/karts.js` — the 8 detailed karts and helmeted drivers
-- `game/src/items.js` — item boxes, oil slicks, petasan rockets
-- `game/src/hud.js` — lap/position/item HUD and minimap
+- `game/index.html` + `game/style.css` — page, HUD, menu and garage
+- `game/src/main.js` — race director: selection, physics, AI, modes, ghost,
+  battle balloons, cameras, screenshot scenes
+- `game/src/track.js` — both circuits, warung stalls, ferris wheel,
+  lighthouse, boats, crowd, shortcut alley
+- `game/src/karts.js` — garage kart types, the 8 detailed karts, balloons
+- `game/src/items.js` — lantern item boxes, oil, rockets, smoke, magnet
+- `game/src/hud.js` — mode-aware HUD and minimap with dashed shortcut
 - `game/src/audio.js` — synthesized sound effects
 - `game/vendor/` — vendored Three.js
-- `screenshots/` — 4 renders of the game (`?scene=cover|shortcut|items|finish`)
+- `screenshots/` — 4 renders of the game (`?scene=cover|shortcut|dermaga|finish`)
 - `main.ts` — copies `game/` + `screenshots/` to the output dir and writes
   `dossier.json` via `vendor/makefun-game.ts`
 
