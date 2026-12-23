@@ -31,6 +31,10 @@ export class RaceHud {
     this.itemIcon = el('hud-item-icon');
     this.itemName = el('hud-item-name');
     this.speed = el('hud-speed-value');
+    this.speedo = el('hud-speedo');
+    this.speedoCtx = this.speedo.getContext('2d');
+    this.needleKmh = 0;      // smoothed needle position (spring-damped)
+    this.needleVel = 0;
     this.center = el('hud-center');
     this.wrongWay = el('hud-wrongway');
     this.toast = el('hud-toast');
@@ -86,7 +90,9 @@ export class RaceHud {
       const label = `${state.modeLabel} · ${state.trackLabel} · ${state.kartLabel}`;
       if (this.modeChip.textContent !== label) this.modeChip.textContent = label;
     }
-    this.speed.textContent = String(Math.round(Math.abs(state.speedKmh)));
+    const kmh = Math.abs(state.speedKmh);
+    this.speed.textContent = String(Math.round(kmh));
+    this.drawSpeedometer(kmh, dt);
     const face = state.heldItem ? ITEM_FACE[state.heldItem] : null;
     this.itemIcon.textContent = face ? face.icon : '?';
     this.itemName.textContent = face ? face.name : 'ITEM';
@@ -97,6 +103,97 @@ export class RaceHud {
       if (this.toastTimer <= 0) this.toast.classList.add('hidden');
     }
     this.drawMinimap(state.kartDots);
+  }
+
+  // Real instrument dial: chrome bezel, charcoal face, 0-180 km/h ticks
+  // with a red zone past 130, and a spring-damped needle that sweeps with
+  // the kart's actual speed (boost overshoot and braking dip included).
+  drawSpeedometer(kmh, dt) {
+    // Spring runs on real elapsed time (sub-stepped), so the needle
+    // tracks the kart even when the frame rate dips.
+    const now = performance.now();
+    const elapsed = Math.min((now - (this.needleClock ?? now)) / 1000, 0.3);
+    this.needleClock = now;
+    const steps = Math.max(1, Math.ceil(elapsed / (1 / 240)));
+    const step = elapsed / steps;
+    for (let i = 0; i < steps; i++) {
+      const accel = (kmh - this.needleKmh) * 110 - this.needleVel * 15;
+      this.needleVel += accel * step;
+      this.needleKmh = Math.max(0, this.needleKmh + this.needleVel * step);
+    }
+    void dt;
+    this.speedo.dataset.kmh = this.needleKmh.toFixed(1);
+    this.speedo.dataset.targetKmh = kmh.toFixed(1);
+
+    const c = this.speedoCtx;
+    const S = 352, cx = S / 2, cy = S / 2, R = 168;
+    c.clearRect(0, 0, S, S);
+    // Chrome bezel with a machined inner lip.
+    const bezel = c.createLinearGradient(0, 0, S, S);
+    bezel.addColorStop(0, '#f2f4f6'); bezel.addColorStop(0.35, '#9aa2a9');
+    bezel.addColorStop(0.55, '#e6eaed'); bezel.addColorStop(0.8, '#7c858d');
+    bezel.addColorStop(1, '#c9d0d6');
+    c.beginPath(); c.arc(cx, cy, R, 0, Math.PI * 2);
+    c.fillStyle = bezel; c.fill();
+    c.beginPath(); c.arc(cx, cy, R - 13, 0, Math.PI * 2);
+    c.fillStyle = '#3a3f44'; c.fill();
+    // Charcoal face, lit from above like a real cluster.
+    const face = c.createRadialGradient(cx, cy - 60, 30, cx, cy, R - 18);
+    face.addColorStop(0, '#2c3034'); face.addColorStop(0.7, '#191c1f');
+    face.addColorStop(1, '#101214');
+    c.beginPath(); c.arc(cx, cy, R - 19, 0, Math.PI * 2);
+    c.fillStyle = face; c.fill();
+
+    const maxKmh = 180;
+    const angleFor = (v) => Math.PI * 0.75 + (Math.min(v, maxKmh) / maxKmh) * Math.PI * 1.5;
+    // Red zone arc past 130.
+    c.beginPath();
+    c.arc(cx, cy, R - 42, angleFor(130), angleFor(180));
+    c.strokeStyle = '#d92c1e'; c.lineWidth = 13; c.stroke();
+    // Ticks: minor every 10, major + numerals every 20.
+    c.textAlign = 'center'; c.textBaseline = 'middle';
+    for (let v = 0; v <= maxKmh; v += 10) {
+      const a = angleFor(v);
+      const major = v % 20 === 0;
+      const r1 = R - 52, r0 = r1 - (major ? 24 : 13);
+      c.beginPath();
+      c.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0);
+      c.lineTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1);
+      c.strokeStyle = v >= 130 ? '#ff6a55' : '#e8ecf0';
+      c.lineWidth = major ? 6 : 3.5;
+      c.stroke();
+      if (major) {
+        c.fillStyle = v >= 140 ? '#ff8a75' : '#f2f5f7';
+        c.font = '800 27px Arial, sans-serif';
+        c.fillText(String(v), cx + Math.cos(a) * (R - 94), cy + Math.sin(a) * (R - 94));
+      }
+    }
+    c.fillStyle = '#aeb6bd';
+    c.font = '700 21px Arial, sans-serif';
+    c.fillText('km/h', cx, cy + 48);
+
+    // Needle with counterweight tail and centre hub.
+    const na = angleFor(this.needleKmh);
+    c.save();
+    c.translate(cx, cy); c.rotate(na);
+    c.beginPath();
+    c.moveTo(-34, -7); c.lineTo(R - 62, -3.2); c.lineTo(R - 48, 0);
+    c.lineTo(R - 62, 3.2); c.lineTo(-34, 7); c.closePath();
+    c.fillStyle = '#ff5a26';
+    c.shadowColor = 'rgba(0,0,0,0.65)'; c.shadowBlur = 7; c.shadowOffsetY = 4;
+    c.fill();
+    c.restore();
+    const hub = c.createRadialGradient(cx - 6, cy - 6, 2, cx, cy, 24);
+    hub.addColorStop(0, '#e8ecf0'); hub.addColorStop(0.6, '#8b949c');
+    hub.addColorStop(1, '#565e66');
+    c.beginPath(); c.arc(cx, cy, 22, 0, Math.PI * 2);
+    c.fillStyle = hub; c.fill();
+    c.beginPath(); c.arc(cx, cy, 8, 0, Math.PI * 2);
+    c.fillStyle = '#24282c'; c.fill();
+    // Glass glint across the upper-left of the dial.
+    c.beginPath();
+    c.ellipse(cx - 58, cy - 92, 104, 44, -0.6, 0, Math.PI * 2);
+    c.fillStyle = 'rgba(255,255,255,0.07)'; c.fill();
   }
 
   drawMinimap(kartDots) {

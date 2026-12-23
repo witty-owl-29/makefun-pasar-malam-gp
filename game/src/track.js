@@ -75,14 +75,14 @@ function haloPoints(positions, size, opacity, color = 0xffc98a) {
 function asphaltTexture() {
   const rng = mulberry32(7101);
   const tex = canvasTexture(256, 256, (c, w, h) => {
-    c.fillStyle = '#4c4844'; c.fillRect(0, 0, w, h);
+    c.fillStyle = '#665f58'; c.fillRect(0, 0, w, h);
     for (let i = 0; i < 5200; i++) {
-      const g = 58 + Math.floor(rng() * 44);
+      const g = 92 + Math.floor(rng() * 52);
       c.fillStyle = `rgb(${g},${g - 3},${g - 7})`;
       c.fillRect(rng() * w, rng() * h, 2, 2);
     }
     for (let i = 0; i < 26; i++) { // worn patches and faint cracks
-      c.fillStyle = 'rgba(24,22,20,0.16)';
+      c.fillStyle = 'rgba(52,46,42,0.13)';
       c.beginPath();
       c.ellipse(rng() * w, rng() * h, 14 + rng() * 34, 6 + rng() * 14, rng() * 3, 0, Math.PI * 2);
       c.fill();
@@ -98,8 +98,8 @@ function asphaltTexture() {
 
 function curbTexture() {
   const tex = canvasTexture(64, 128, (c, w, h) => {
-    c.fillStyle = '#a8543e'; c.fillRect(0, 0, w, h / 2);
-    c.fillStyle = '#e6dbc4'; c.fillRect(0, h / 2, w, h / 2);
+    c.fillStyle = '#c65a40'; c.fillRect(0, 0, w, h / 2);
+    c.fillStyle = '#f4ead2'; c.fillRect(0, h / 2, w, h / 2);
     c.fillStyle = 'rgba(60,40,26,0.18)';
     for (let i = 0; i < 130; i++) c.fillRect(Math.random() * w, Math.random() * h, 3, 3);
   });
@@ -110,8 +110,8 @@ function curbTexture() {
 function groundTexture() {
   const rng = mulberry32(3311);
   const tex = canvasTexture(512, 512, (c, w, h) => {
-    c.fillStyle = '#5d6b3c'; c.fillRect(0, 0, w, h);
-    const tones = ['#66743f', '#55663a', '#71683e', '#4f6034', '#7a7046'];
+    c.fillStyle = '#85985a'; c.fillRect(0, 0, w, h);
+    const tones = ['#8fa360', '#7c9152', '#9a925c', '#74904e', '#a89a68'];
     for (let i = 0; i < 900; i++) {
       c.fillStyle = tones[Math.floor(rng() * tones.length)];
       c.beginPath();
@@ -119,7 +119,7 @@ function groundTexture() {
       c.fill();
     }
     for (let i = 0; i < 7000; i++) {
-      const g = 70 + Math.floor(rng() * 60);
+      const g = 105 + Math.floor(rng() * 65);
       c.fillStyle = `rgba(${g - 18},${g + 12},${g - 38},0.7)`;
       c.fillRect(rng() * w, rng() * h, 2, 3);
     }
@@ -131,9 +131,9 @@ function groundTexture() {
 
 function woodTexture() {
   const tex = canvasTexture(256, 256, (c, w, h) => {
-    c.fillStyle = '#8a6238'; c.fillRect(0, 0, w, h);
+    c.fillStyle = '#ac7f4c'; c.fillRect(0, 0, w, h);
     for (let y = 0; y < h; y += 36) {
-      c.fillStyle = y % 72 === 0 ? '#94703f' : '#7d5830';
+      c.fillStyle = y % 72 === 0 ? '#b88954' : '#9c7142';
       c.fillRect(0, y, w, 34);
       c.fillStyle = 'rgba(52,34,16,0.55)';
       c.fillRect(0, y + 34, w, 2);
@@ -308,10 +308,10 @@ function buildSkyAndLights(scene, variant = 'pasar') {
         void main(){
           vec3 dir = normalize(vDir);
           float h = clamp(dir.y, -0.08, 1.0);
-          vec3 horizon = ${dermaga ? 'vec3(1.0, 0.58, 0.40)' : 'vec3(1.02, 0.62, 0.34)'};
-          vec3 ember   = ${dermaga ? 'vec3(0.92, 0.50, 0.46)' : 'vec3(0.96, 0.52, 0.38)'};
-          vec3 mauve   = ${dermaga ? 'vec3(0.42, 0.44, 0.62)' : 'vec3(0.55, 0.42, 0.58)'};
-          vec3 zenith  = ${dermaga ? 'vec3(0.08, 0.26, 0.46)' : 'vec3(0.13, 0.24, 0.48)'};
+          vec3 horizon = ${dermaga ? 'vec3(1.08, 0.72, 0.50)' : 'vec3(1.10, 0.76, 0.46)'};
+          vec3 ember   = ${dermaga ? 'vec3(1.0, 0.64, 0.56)' : 'vec3(1.04, 0.66, 0.48)'};
+          vec3 mauve   = ${dermaga ? 'vec3(0.58, 0.58, 0.78)' : 'vec3(0.70, 0.56, 0.72)'};
+          vec3 zenith  = ${dermaga ? 'vec3(0.22, 0.44, 0.70)' : 'vec3(0.28, 0.42, 0.72)'};
           vec3 col = mix(horizon, ember, smoothstep(0.0, 0.10, h));
           col = mix(col, mauve, smoothstep(0.07, 0.30, h));
           col = mix(col, zenith, smoothstep(0.24, 0.68, h));
@@ -327,12 +327,15 @@ function buildSkyAndLights(scene, variant = 'pasar') {
         }`,
     }));
   scene.add(sky);
-  scene.fog = new THREE.Fog(dermaga ? 0xc98a7a : 0xd98d68, 105, 450);
+  // V4: fog pushed far back and lightened so distant stalls, boats and
+  // rival karts stay readable instead of dissolving into brown haze.
+  scene.fog = new THREE.Fog(dermaga ? 0xe2ac94 : 0xeaa87e, 165, 640);
 
-  const hemi = new THREE.HemisphereLight(0x8fa8d8, 0x7a5638, 0.92);
+  const hemi = new THREE.HemisphereLight(0xc4d6ff, 0xb08256, 1.5);
   scene.add(hemi);
-  const sun = new THREE.DirectionalLight(0xff9a4d, 3.35);
-  sun.position.set(-150, 40, -92);
+  scene.add(new THREE.AmbientLight(0xffe2c4, 0.32));
+  const sun = new THREE.DirectionalLight(0xffb066, 3.55);
+  sun.position.set(-150, 78, -92);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
   sun.shadow.camera.left = -56; sun.shadow.camera.right = 56;
@@ -342,11 +345,11 @@ function buildSkyAndLights(scene, variant = 'pasar') {
   sun.shadow.normalBias = 0.025;
   scene.add(sun);
   scene.add(sun.target);
-  const rim = new THREE.DirectionalLight(0xffc4a3, 1.05);
-  rim.position.set(130, 26, 96);
+  const rim = new THREE.DirectionalLight(0xffd2b0, 1.45);
+  rim.position.set(130, 42, 96);
   scene.add(rim);
   scene.add(rim.target);
-  const skyFill = new THREE.DirectionalLight(0x7d94c8, 0.38);
+  const skyFill = new THREE.DirectionalLight(0xa8c2ec, 0.85);
   skyFill.position.set(40, 90, 120);
   scene.add(skyFill);
   return { sun };
@@ -449,14 +452,14 @@ function buildWarung(def, rng, shared) {
   // Painted sign board under the valance.
   const stallSignTex = signTexture(def.name, '#f7ecd2', '#7e2a16');
   const sign = new THREE.Mesh(
-    new THREE.PlaneGeometry(3.4, 1.02),
+    new THREE.PlaneGeometry(3.9, 1.18),
     new THREE.MeshStandardMaterial({
       map: stallSignTex, roughness: 0.7,
-      emissive: 0xffffff, emissiveMap: stallSignTex, emissiveIntensity: 0.38,
+      emissive: 0xffffff, emissiveMap: stallSignTex, emissiveIntensity: 0.55,
     }));
   sign.position.set(0, 2.28, D / 2 + 0.42);
   stall.add(sign);
-  const signBack = box(3.5, 1.1, 0.07, shared.woodDark, 0, 2.28, D / 2 + 0.37);
+  const signBack = box(4.0, 1.26, 0.07, shared.woodDark, 0, 2.28, D / 2 + 0.37);
   stall.add(signBack);
   // Goods on the counter: fruit piles, jars, a steamer pot.
   for (let i = 0; i < 4; i++) {
@@ -544,7 +547,7 @@ function buildWarung(def, rng, shared) {
 function buildFerrisWheel(shared) {
   const group = new THREE.Group();
   const R = 16.5, hubY = 19;
-  const steel = standard(0x8a4a3a, 0.5, 0.55);
+  const steel = standard(0xb05a44, 0.5, 0.55);
   const steelLight = standard(0xd8cfbc, 0.45, 0.5);
   for (const sz of [-1, 1]) {
     for (const sx of [-1, 1]) {
@@ -568,7 +571,7 @@ function buildFerrisWheel(shared) {
     wheel.add(rimInner);
   }
   const cabins = [];
-  const cabinColors = [0xc1271b, 0xe8a13a, 0x1f6fb2, 0x2e8b57, 0xd6538c, 0xf2c14e];
+  const cabinColors = [0xe02318, 0xffa726, 0x1e88e5, 0x2fbf71, 0xff5da2, 0xffd23f];
   for (let i = 0; i < 12; i++) {
     const ang = (i / 12) * Math.PI * 2;
     const px = Math.cos(ang) * R, py = Math.sin(ang) * R;
@@ -608,7 +611,7 @@ function buildFerrisWheel(shared) {
   }
   // LED bulbs around both rims and the inner ring: warm gold led by coral,
   // teal and pink accents so the wheel reads as a lit fairground ride.
-  const bulbGeo = new THREE.SphereGeometry(0.17, 8, 6);
+  const bulbGeo = new THREE.SphereGeometry(0.23, 8, 6);
   const ledPalette = [0xffd98a, 0xff9a5c, 0xfff3d6, 0xff8ab0, 0x7ec8f0, 0xffd98a, 0x9ad86a]
     .map((c) => new THREE.Color(c));
   const ledSpots = [];
@@ -631,7 +634,7 @@ function buildFerrisWheel(shared) {
     rimGlowSpots.push(bx, by, bz);
   });
   wheel.add(bulbs);
-  wheel.add(haloPoints(rimGlowSpots, 1.05, 0.20, 0xffc98a));
+  wheel.add(haloPoints(rimGlowSpots, 1.45, 0.24, 0xffc98a));
   const hub = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.5, 4.4, 20), steel);
   hub.rotation.x = Math.PI / 2;
   wheel.add(hub);
@@ -692,13 +695,13 @@ function buildLighthouse(shared) {
   beamGroup.position.y = 28.2;
   for (const dir of [1, -1]) {
     const beam = new THREE.Mesh(
-      new THREE.ConeGeometry(5.5, 62, 18, 1, true),
+      new THREE.ConeGeometry(4.2, 52, 18, 1, true),
       new THREE.MeshBasicMaterial({
-        color: 0xffd98a, transparent: true, opacity: 0.10,
+        color: 0xffd98a, transparent: true, opacity: 0.045,
         blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
       }));
     beam.rotation.z = dir * Math.PI / 2;
-    beam.position.x = dir * 31;
+    beam.position.x = dir * 26;
     beamGroup.add(beam);
   }
   group.add(beamGroup);
@@ -820,8 +823,8 @@ export function createPasarMalamTrack(scene, variant = 'pasar') {
     const water = new THREE.Mesh(
       new THREE.CircleGeometry(620, 48),
       new THREE.MeshStandardMaterial({
-        color: 0x1d5a6b, roughness: 0.28, metalness: 0.25,
-        emissive: 0x0e3442, emissiveIntensity: 0.55,
+        color: 0x2a7d94, roughness: 0.28, metalness: 0.25,
+        emissive: 0x175263, emissiveIntensity: 0.55,
       }));
     water.rotation.x = -Math.PI / 2;
     water.position.y = -0.22;
@@ -843,7 +846,7 @@ export function createPasarMalamTrack(scene, variant = 'pasar') {
     new THREE.CircleGeometry(dermaga ? 215 : 560, 48),
     new THREE.MeshStandardMaterial({
       map: groundTexture(),
-      color: dermaga ? 0xd8c4a0 : 0xcbb59b, roughness: 1,
+      color: dermaga ? 0xffe6bd : 0xffffff, roughness: 1,
     }));
   ground.rotation.x = -Math.PI / 2;
   ground.position.y = -0.06;
@@ -853,8 +856,8 @@ export function createPasarMalamTrack(scene, variant = 'pasar') {
   const plaza = new THREE.Mesh(
     new THREE.CircleGeometry(58, 40),
     dermaga
-      ? new THREE.MeshStandardMaterial({ map: woodTexture(), color: 0xb08a5e, roughness: 0.95 })
-      : standard(0x7d5c3a, 1));
+      ? new THREE.MeshStandardMaterial({ map: woodTexture(), color: 0xd8b384, roughness: 0.95 })
+      : standard(0xab8256, 1));
   plaza.rotation.x = -Math.PI / 2;
   plaza.position.set(6, -0.03, 6);
   plaza.scale.set(1.25, 0.95, 1);
@@ -864,7 +867,7 @@ export function createPasarMalamTrack(scene, variant = 'pasar') {
   // Track ribbons: dirt shoulder, softer red-cream curbs, asphalt.
   const shoulder = new THREE.Mesh(
     ribbonGeometry(samples, -half - 3.4, half + 3.4, 0.0, 12),
-    standard(dermaga ? 0x8a6f4a : 0x6f5438, 1));
+    standard(dermaga ? 0xb08c5e : 0x96754e, 1));
   shoulder.receiveShadow = true;
   scene.add(shoulder);
   const curbMat = new THREE.MeshStandardMaterial({ map: curbTexture(), roughness: 0.7 });
@@ -913,9 +916,9 @@ export function createPasarMalamTrack(scene, variant = 'pasar') {
 
   const shared = {
     wood: new THREE.MeshStandardMaterial({ map: woodTexture(), roughness: 0.9 }),
-    woodDark: standard(0x5f4023, 0.9),
-    pole: standard(0x6b4a2e, 0.85),
-    crate: new THREE.MeshStandardMaterial({ map: woodTexture(), color: 0xd8b98a, roughness: 0.95 }),
+    woodDark: standard(0x7d5834, 0.9),
+    pole: standard(0x8a653e, 0.85),
+    crate: new THREE.MeshStandardMaterial({ map: woodTexture(), color: 0xf0d2a4, roughness: 0.95 }),
     lantern: new THREE.MeshStandardMaterial({
       color: 0xffc06a, emissive: 0xff9a3c, emissiveIntensity: 2.6, roughness: 0.4,
     }),
@@ -956,7 +959,7 @@ export function createPasarMalamTrack(scene, variant = 'pasar') {
   const bannerTex = finishBannerTexture();
   const bannerMat = new THREE.MeshStandardMaterial({
     map: bannerTex, roughness: 0.6,
-    emissive: 0xffffff, emissiveMap: bannerTex, emissiveIntensity: 0.34,
+    emissive: 0xffffff, emissiveMap: bannerTex, emissiveIntensity: 0.52,
   });
   for (const flip of [0, Math.PI]) {
     const banner = new THREE.Mesh(new THREE.PlaneGeometry(19.6, 3.05), bannerMat);
@@ -995,10 +998,10 @@ export function createPasarMalamTrack(scene, variant = 'pasar') {
   // ---- warung stalls around the circuit ---------------------------------
   const stallSpots = [];
   const tryPlaceStall = (x, z, faceAngle) => {
-    if (distToTrack(x, z) < 12.2) return false;
+    if (distToTrack(x, z) < 11.6) return false;
     if (distToShortcut(x, z) < 9.5) return false;
     if (Math.hypot(x - 30, z - 6) < 26) return false; // ferris clearing
-    for (const s of stallSpots) if (Math.hypot(s.x - x, s.z - z) < 10.5) return false;
+    for (const s of stallSpots) if (Math.hypot(s.x - x, s.z - z) < 9.0) return false;
     stallSpots.push({ x, z });
     const defs = dermaga ? DERMAGA_STALL_DEFS : STALL_DEFS;
     const def = defs[Math.floor(rng() * defs.length)];
@@ -1009,11 +1012,11 @@ export function createPasarMalamTrack(scene, variant = 'pasar') {
     colliders.push({ x, z, r: 3.6 });
     return true;
   };
-  for (let i = 8; i < SAMPLE_COUNT; i += 24) {
+  for (let i = 8; i < SAMPLE_COUNT; i += 17) {
     const s = samples[i];
-    const side = (i / 24) % 2 === 0 ? 1 : -1;
+    const side = Math.floor(i / 17) % 2 === 0 ? 1 : -1;
     for (const trySide of [side, -side]) {
-      const offset = 15.5 + rng() * 4;
+      const offset = 13.6 + rng() * 3.2;
       const x = s.x + s.nx * trySide * offset;
       const z = s.z + s.nz * trySide * offset;
       const face = Math.atan2(s.x - x, s.z - z);
@@ -1023,8 +1026,8 @@ export function createPasarMalamTrack(scene, variant = 'pasar') {
   // Extra stalls framing the start straight (set well back from the grid).
   for (const [x, z, face] of [
     [-26, 88, Math.PI], [2, 90, Math.PI], [30, 88, Math.PI],
-    [56, 86, Math.PI], [76, 74, Math.PI + 0.5],
-    [-24, 46, 0], [4, 44, 0], [34, 45, 0],
+    [56, 86, Math.PI], [76, 74, Math.PI + 0.5], [-48, 84, Math.PI],
+    [-24, 46, 0], [4, 44, 0], [34, 45, 0], [-44, 48, 0.3], [58, 48, -0.3],
   ]) tryPlaceStall(x, z, face);
 
   // ---- shortcut alley dressing: stalls, crates, JALAN PINTAS arches -----
@@ -1064,7 +1067,7 @@ export function createPasarMalamTrack(scene, variant = 'pasar') {
   const shortcutSignTex = shortcutSignTexture();
   const shortcutSignMat = new THREE.MeshStandardMaterial({
     map: shortcutSignTex, roughness: 0.6,
-    emissive: 0xffffff, emissiveMap: shortcutSignTex, emissiveIntensity: 0.20,
+    emissive: 0xffffff, emissiveMap: shortcutSignTex, emissiveIntensity: 0.42,
   });
   for (const t of [0.045, 0.46]) {
     const ax = shortcut.ax + shortcut.dx * t;
@@ -1131,8 +1134,8 @@ export function createPasarMalamTrack(scene, variant = 'pasar') {
     }
   };
   // Spans across the start straight, alternating bulbs / lanterns / bunting.
-  for (let i = 0; i < 7; i++) {
-    const idx = (SAMPLE_COUNT - 90 + i * 30) % SAMPLE_COUNT;
+  for (let i = 0; i < 11; i++) {
+    const idx = (SAMPLE_COUNT - 105 + i * 20) % SAMPLE_COUNT;
     const s = samples[idx];
     const a = new THREE.Vector3(s.x + s.nx * (half + 5), 7.4, s.z + s.nz * (half + 5));
     const b = new THREE.Vector3(s.x - s.nx * (half + 5), 7.4, s.z - s.nz * (half + 5));
@@ -1146,8 +1149,8 @@ export function createPasarMalamTrack(scene, variant = 'pasar') {
   }
   // More lantern/bunting spans across the rest of the circuit so the sky
   // over the track is never empty.
-  for (let i = 0; i < 8; i++) {
-    const idx = 70 + i * 82;
+  for (let i = 0; i < 15; i++) {
+    const idx = 60 + i * 44;
     const s = samples[idx % SAMPLE_COUNT];
     if (distToShortcut(s.x, s.z) < 16) continue;
     const a = new THREE.Vector3(s.x + s.nx * (half + 4.6), 7.1, s.z + s.nz * (half + 4.6));
@@ -1158,12 +1161,12 @@ export function createPasarMalamTrack(scene, variant = 'pasar') {
     }
   }
   // Spans across the shortcut alley.
-  for (const t of [0.2, 0.42, 0.64, 0.86]) {
+  for (const [t, style] of [[0.16,'lanterns'],[0.32,'bunting'],[0.48,'bulbs'],[0.64,'lanterns'],[0.80,'bunting'],[0.92,'bulbs']]) {
     const cx = shortcut.ax + shortcut.dx * t;
     const cz = shortcut.az + shortcut.dz * t;
     addLightSpan(
       new THREE.Vector3(cx + shortcut.nx * 6.4, 6.4, cz + shortcut.nz * 6.4),
-      new THREE.Vector3(cx - shortcut.nx * 6.4, 6.4, cz - shortcut.nz * 6.4), 1.1);
+      new THREE.Vector3(cx - shortcut.nx * 6.4, 6.4, cz - shortcut.nz * 6.4), 1.1, style);
   }
   // Spans around the market plaza.
   for (let i = 0; i < 8; i++) {
@@ -1175,7 +1178,7 @@ export function createPasarMalamTrack(scene, variant = 'pasar') {
   }
   const bulbCount = bulbPositions.length / 3;
   const bulbs = new THREE.InstancedMesh(
-    new THREE.SphereGeometry(0.095, 10, 8),
+    new THREE.SphereGeometry(0.135, 10, 8),
     new THREE.MeshBasicMaterial({ color: 0xffffff }), bulbCount);
   const m4 = new THREE.Matrix4();
   for (let i = 0; i < bulbCount; i++) {
@@ -1184,7 +1187,7 @@ export function createPasarMalamTrack(scene, variant = 'pasar') {
     bulbs.setColorAt(i, bulbColors[i]);
   }
   scene.add(bulbs);
-  scene.add(haloPoints(bulbPositions, 0.38, 0.13));
+  scene.add(haloPoints(bulbPositions, 0.55, 0.16));
   const wireGeo = new THREE.BufferGeometry();
   wireGeo.setAttribute('position', new THREE.Float32BufferAttribute(wirePoints, 3));
   scene.add(new THREE.LineSegments(wireGeo,
@@ -1192,7 +1195,7 @@ export function createPasarMalamTrack(scene, variant = 'pasar') {
   // Paper lanterns hanging across the track on their cables.
   const paperColors = [0xffb36b, 0xff8a6b, 0xffd98a, 0xff8ab0, 0x9ad8c8];
   const lanternMesh = new THREE.InstancedMesh(
-    new THREE.SphereGeometry(0.21, 14, 10),
+    new THREE.SphereGeometry(0.28, 14, 10),
     new THREE.MeshBasicMaterial({ color: 0xffffff }),
     Math.max(1, lanternSpots.length));
   const lanternGlow = [];
@@ -1204,11 +1207,11 @@ export function createPasarMalamTrack(scene, variant = 'pasar') {
     lanternGlow.push(x, y, z);
   });
   scene.add(lanternMesh);
-  scene.add(haloPoints(lanternGlow, 1.0, 0.16));
+  scene.add(haloPoints(lanternGlow, 1.35, 0.18));
   // Bunting triangles on their cables.
-  const buntColors = [0xc1271b, 0xf2c14e, 0x2e8b57, 0x1f6fb2, 0xd6538c, 0xe8a13a];
+  const buntColors = [0xe02318, 0xffd23f, 0x2fbf71, 0x1e88e5, 0xff5da2, 0xff8a2a];
   const buntMesh = new THREE.InstancedMesh(
-    new THREE.ConeGeometry(0.34, 0.72, 3),
+    new THREE.ConeGeometry(0.44, 0.92, 3),
     new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85, side: THREE.DoubleSide }),
     Math.max(1, buntingSpots.length));
   const buntQuat = new THREE.Quaternion();
@@ -1276,9 +1279,9 @@ export function createPasarMalamTrack(scene, variant = 'pasar') {
 
   // ---- lamp posts, tire stacks ------------------------------------------
   const lampGlowSpots = [];
-  for (let i = 30; i < SAMPLE_COUNT; i += 60) {
+  for (let i = 24; i < SAMPLE_COUNT; i += 40) {
     const s = samples[i];
-    const side = (i / 60) % 2 === 0 ? 1 : -1;
+    const side = Math.floor(i / 40) % 2 === 0 ? 1 : -1;
     const x = s.x + s.nx * side * (half + 3.2);
     const z = s.z + s.nz * side * (half + 3.2);
     if (distToShortcut(x, z) < 6) continue;
@@ -1298,8 +1301,8 @@ export function createPasarMalamTrack(scene, variant = 'pasar') {
       x + Math.sin(lampAngle) * 2.05, 6.25, z + Math.cos(lampAngle) * 2.05);
   }
   scene.add(haloPoints(lampGlowSpots, 2.1, 0.34));
-  const tireMats = [standard(0xb23a2a, 0.9), standard(0xefe7d6, 0.9)];
-  for (let i = 0; i < SAMPLE_COUNT; i += 45) {
+  const tireMats = [standard(0xd84a34, 0.9), standard(0xfff6e2, 0.9)];
+  for (let i = 0; i < SAMPLE_COUNT; i += 34) {
     const s = samples[i];
     const ahead = samples[(i + 26) % SAMPLE_COUNT];
     const turn = s.tx * ahead.tz - s.tz * ahead.tx;
@@ -1321,7 +1324,7 @@ export function createPasarMalamTrack(scene, variant = 'pasar') {
   // ---- crowd behind bamboo barriers, fences, carts, bushes --------------
   // Low bamboo fence runs along the outside of the start straight and a
   // few corners; visitor silhouettes stand behind it watching the race.
-  const bambooMat = standard(0xb89a5e, 0.9);
+  const bambooMat = standard(0xd2b276, 0.9);
   const fencePostGeo = new THREE.CylinderGeometry(0.06, 0.07, 1.05, 7);
   const fencePosts = [];
   const crowdSpots = [];
@@ -1334,7 +1337,7 @@ export function createPasarMalamTrack(scene, variant = 'pasar') {
       const fz = s.z + s.nz * side * (half + 3.1);
       if (distToShortcut(fx, fz) < 5.5) continue;
       fencePosts.push([fx, fz]);
-      if (onStartStraight && i % 14 === 0 && rng() > 0.25) {
+      if ((onStartStraight ? i % 7 === 0 : i % 21 === 0) && rng() > 0.12) {
         crowdSpots.push({
           x: s.x + s.nx * side * (half + 4.6) + (rng() - 0.5) * 2,
           z: s.z + s.nz * side * (half + 4.6) + (rng() - 0.5) * 2,
@@ -1365,7 +1368,7 @@ export function createPasarMalamTrack(scene, variant = 'pasar') {
         new THREE.LineBasicMaterial({ color: 0x9a7c48, transparent: true, opacity: 0.95 })));
     }
   }
-  const crowdColors = [0xc1271b, 0x1f6fb2, 0xe8a13a, 0x2e8b57, 0xd6538c, 0xf2e3c2, 0x6a4fb2, 0x2aa8a0];
+  const crowdColors = [0xe02318, 0x1e88e5, 0xffa726, 0x2fbf71, 0xff5da2, 0xfff3d6, 0x7c5cff, 0x14c8b8];
   const skinTones = [0xc98a5e, 0xa87048, 0xe0aa7a];
   for (const spot of crowdSpots) {
     const person = new THREE.Group();
@@ -1411,8 +1414,8 @@ export function createPasarMalamTrack(scene, variant = 'pasar') {
     scene.add(person);
   }
   // Gerobak food carts + crate/barrel clusters filling empty ground.
-  for (let i = 0; i < 10; i++) {
-    const idx = 40 + i * 68;
+  for (let i = 0; i < 17; i++) {
+    const idx = 34 + i * 42;
     const s = samples[idx % SAMPLE_COUNT];
     const side = i % 2 ? 1 : -1;
     const gx = s.x + s.nx * side * (half + 7.5 + rng() * 3);
@@ -1452,9 +1455,9 @@ export function createPasarMalamTrack(scene, variant = 'pasar') {
     colliders.push({ x: gx, z: gz, r: 1.7 });
   }
   // Bushes and grass tufts scattered off the racing surface.
-  const bushMats = [0x4f7a3e, 0x5d8a44, 0x3f6b3a].map((c) => standard(c, 0.95));
+  const bushMats = [0x64964e, 0x74a856, 0x54824a].map((c) => standard(c, 0.95));
   let bushesPlaced = 0;
-  for (let attempt = 0; attempt < 260 && bushesPlaced < 70; attempt++) {
+  for (let attempt = 0; attempt < 420 && bushesPlaced < 115; attempt++) {
     const x = (rng() - 0.5) * 300;
     const z = (rng() - 0.5) * 280 + 4;
     if (distToTrack(x, z) < 12.5 || distToShortcut(x, z) < 8) continue;
@@ -1475,10 +1478,10 @@ export function createPasarMalamTrack(scene, variant = 'pasar') {
   }
 
   // ---- trees, houses, mountains, clouds ---------------------------------
-  const trunkMat = standard(0x5f4630, 0.95);
-  const leafMats = [0x5d8142, 0x6d9048, 0x527a44, 0x7a9a4e].map((c) => standard(c, 0.95));
+  const trunkMat = standard(0x7d5c3e, 0.95);
+  const leafMats = [0x74a254, 0x84b25c, 0x679856, 0x92b864].map((c) => standard(c, 0.95));
   let treesPlaced = 0;
-  for (let attempt = 0; attempt < 460 && treesPlaced < 56; attempt++) {
+  for (let attempt = 0; attempt < 640 && treesPlaced < 74; attempt++) {
     const x = (rng() - 0.5) * 330;
     const z = (rng() - 0.5) * 300 + 4;
     if (distToTrack(x, z) < 15 || distToShortcut(x, z) < 11) continue;
@@ -1634,7 +1637,7 @@ export function createPasarMalamTrack(scene, variant = 'pasar') {
     const h = 40 + rng() * 44;
     const mountain = new THREE.Mesh(
       new THREE.SphereGeometry(1, 20, 14),
-      standard(i % 2 ? 0x4d6a68 : 0x425f66, 1));
+      standard(i % 2 ? 0x6d8a80 : 0x5f7f84, 1));
     mountain.scale.set(95 + rng() * 70, h, 80 + rng() * 50);
     mountain.position.set(Math.cos(ang) * rad, -h * 0.32, Math.sin(ang) * rad);
     scene.add(mountain);
@@ -1642,7 +1645,7 @@ export function createPasarMalamTrack(scene, variant = 'pasar') {
   // Flat layered dusk clouds.
   const clouds = new THREE.Group();
   const cloudMat = new THREE.MeshStandardMaterial({
-    color: 0xc79cae, roughness: 1, emissive: 0xb45a48, emissiveIntensity: 0.18,
+    color: 0xe4bcc4, roughness: 1, emissive: 0xb45a48, emissiveIntensity: 0.18,
     transparent: true, opacity: 0.30,
   });
   for (let i = 0; i < 12; i++) {
@@ -1670,9 +1673,10 @@ export function createPasarMalamTrack(scene, variant = 'pasar') {
   ];
   const fireworkCentres = [
     [-55, 58, -105], [70, 66, -85], [5, 76, -140], [-115, 54, 25], [125, 60, 45], [45, 52, 130],
+    [-30, 68, -70], [95, 58, -30],
   ];
   fireworkCentres.forEach(([cx, cy, cz], burstIndex) => {
-    const count = 130;
+    const count = 165;
     const positions = new Float32Array(count * 3);
     const colors = new Float32Array(count * 3);
     const palette = fireworkPalettes[burstIndex % fireworkPalettes.length]
@@ -1746,7 +1750,7 @@ export function createPasarMalamTrack(scene, variant = 'pasar') {
 
   // Shadow camera follows the action so shadows stay crisp everywhere.
   function followSunShadow(x, z) {
-    sun.position.set(x - 150, 40, z - 92);
+    sun.position.set(x - 150, 78, z - 92);
     sun.target.position.set(x, 0, z);
   }
 

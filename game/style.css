@@ -38,9 +38,18 @@ html, body { width: 100%; height: 100%; overflow: hidden; background: #2b1d16;
   align-items: flex-end; gap: 12px; }
 #hud-minimap { background: rgba(38, 20, 12, 0.55); border: 2px solid rgba(255,190,110,0.6);
   border-radius: 14px; }
-#hud-speed { text-align: center; min-width: 112px; }
-#hud-speed-value { font-size: 42px; font-weight: 900; line-height: 1; font-variant-numeric: tabular-nums; }
-#hud-speed-unit { display: block; font-size: 13px; font-weight: 700; letter-spacing: 2px; color: #ffd98a; }
+/* Analog instrument dial (canvas, 2x for crispness) + digital window.
+   176px dial sits inside the 20px safe margin, clear of the hero kart. */
+#hud-speed { position: relative; width: 176px; height: 176px; flex: none;
+  filter: drop-shadow(0 6px 16px rgba(0,0,0,0.45)); }
+#hud-speedo { width: 176px; height: 176px; display: block; }
+#hud-speed-digital { position: absolute; left: 50%; bottom: 17px; transform: translateX(-50%);
+  display: flex; align-items: baseline; gap: 4px; padding: 1px 10px 2px;
+  background: linear-gradient(#1a1d20, #0c0e10); border: 1px solid rgba(255,255,255,0.28);
+  border-radius: 5px; box-shadow: inset 0 1px 4px rgba(0,0,0,0.9); }
+#hud-speed-value { font-size: 25px; font-weight: 900; line-height: 1.05; color: #ffb340;
+  font-variant-numeric: tabular-nums; text-shadow: 0 0 7px rgba(255,150,40,0.55); }
+#hud-speed-unit { font-size: 11px; font-weight: 800; letter-spacing: 1px; color: #d8dde2; }
 #hud-center { position: absolute; top: 27%; left: 50%; transform: translate(-50%, -50%);
   font-size: 104px; font-weight: 900; letter-spacing: 2px; color: #fff3d6;
   text-shadow: 0 4px 0 #a83c14, 0 10px 34px rgba(0,0,0,0.55); text-align: center; }

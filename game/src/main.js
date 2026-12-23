@@ -1,4 +1,4 @@
-// main.js — PASAR MALAM GP V3 race director: 2 tracks (Pasar Malam +
+// main.js — PASAR MALAM GP V4 race director: 2 tracks (Pasar Malam +
 // Dermaga Senja), 3 modes (Grand Prix / Time Trial ghost / Battle Balon),
 // 4 garage karts whose stats change the physics, 8 racers, 6 items,
 // 1 shortcut. Owns input, arcade kart physics, drift boost, lap /
@@ -58,7 +58,9 @@ renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.08;
+// V4: brighter golden-hour grade — the dusk stays warm but the whole
+// frame lifts so karts, stalls and signs read at thumbnail size.
+renderer.toneMappingExposure = 1.34;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 
 const scene = new THREE.Scene();
@@ -841,7 +843,7 @@ function syncKartMeshes(dt) {
     kart.magnetMesh.visible = kart.magnetTimer > 0;
     if (kart.magnetTimer > 0) {
       const ang = race.time * 3.4 + kart.id;
-      kart.magnetMesh.scale.setScalar(0.78);
+      kart.magnetMesh.scale.setScalar(0.52);
       kart.magnetMesh.position.set(Math.cos(ang) * 1.12, 1.55 + Math.sin(race.time * 5) * 0.12, Math.sin(ang) * 1.12);
       kart.magnetMesh.rotation.y = race.time * 4.2;
     }
@@ -876,7 +878,7 @@ function updateCamera(dt) {
     camera.lookAt(camLook);
   } else {
     const fx = Math.sin(player.heading), fz = Math.cos(player.heading);
-    const back = race.phase === 'countdown' ? 11.8 : 9.6;
+    const back = race.phase === 'countdown' ? 11.0 : 8.7;
     const side = race.phase === 'countdown' ? 5.2 : 0;
     wantPos = new THREE.Vector3(
       player.x - fx * back - fz * side,
@@ -943,7 +945,7 @@ function setupScene(name) {
   hud.show();
   hud.setCenterText('');
   const sc = track.shortcut;
-  race.time = 12.5; // settled lantern/firework phase for stills
+  race.time = name === 'dermaga' ? 17.0 : 12.5; // settled phase; beam swept off-frame
 
   if (name === 'cover') {
     // HERO: a live race, not the grid. The whole 8-kart pack is tight on
@@ -957,8 +959,8 @@ function setupScene(name) {
     player.heldItem = 'magnet';
     player.vx = pose.tx * 30; player.vz = pose.tz * 30;
     const pack = [
-      [676, 2.7], [672, -4.3], [668, 3.6], [660, -4.0],
-      [682, -1.6], [666, 5.4], [688, 3.4],
+      [674, 3.2], [671, -4.4], [669, 4.6], [678, -3.2],
+      [683, -0.8], [667, -5.6], [687, 3.6],
     ];
     karts.slice(1).forEach((kart, i) => {
       const p = samplePose(track.samples, pack[i][0], pack[i][1]);
@@ -974,11 +976,11 @@ function setupScene(name) {
     };
     sceneCamera = {
       pos: new THREE.Vector3(
-        pose.x - pose.tx * 10.4 + pose.nx * 5.2, 3.8,
-        pose.z - pose.tz * 10.4 + pose.nz * 5.2),
+        pose.x - pose.tx * 8.2 + pose.nx * 3.6, 3.3,
+        pose.z - pose.tz * 8.2 + pose.nz * 3.6),
       look: new THREE.Vector3(
-        pose.x + pose.tx * 26 - pose.nx * 4.5, 2.8,
-        pose.z + pose.tz * 26 - pose.nz * 4.5),
+        pose.x + pose.tx * 20 - pose.nx * 3.0, 2.6,
+        pose.z + pose.tz * 20 - pose.nz * 3.0),
       fov: 58,
     };
   } else if (name === 'shortcut') {
@@ -991,13 +993,16 @@ function setupScene(name) {
     player.vx = sc.ux * 30; player.vz = sc.uz * 30;
     // Sambal Asap bank hanging over the alley ahead-left, dropped by a rival.
     smokeClouds.drop(
-      sc.ax + sc.dx * 0.40 - sc.nx * 2.4, sc.az + sc.dz * 0.40 - sc.nz * 2.4, 1);
+      sc.ax + sc.dx * 0.55 - sc.nx * 2.6, sc.az + sc.dz * 0.55 - sc.nz * 2.6, 1);
     // Rival ahead in the alley, others spread on the circuit.
     const rival = karts[1];
-    placeKart(rival, sc.ax + sc.dx * 0.56 - sc.nx * 1.2, sc.az + sc.dz * 0.56 - sc.nz * 1.2, heading, 600);
+    placeKart(rival, sc.ax + sc.dx * 0.38 - sc.nx * 1.8, sc.az + sc.dz * 0.38 - sc.nz * 1.8, heading, 600);
     rival.shieldTimer = 8;
-    const poses = [[300, -3], [380, 3], [150, 2], [470, -2], [80, -3], [640, 2]];
-    karts.slice(2).forEach((kart, i) => {
+    const alleyRival = karts[2];
+    placeKart(alleyRival, sc.ax + sc.dx * 0.68 + sc.nx * 1.8, sc.az + sc.dz * 0.68 + sc.nz * 1.8, heading, 620);
+    alleyRival.boostTimer = 2.4;
+    const poses = [[300, -3], [380, 3], [150, 2], [470, -2], [640, 2]];
+    karts.slice(3).forEach((kart, i) => {
       const pose = samplePose(track.samples, poses[i][0], poses[i][1]);
       placeKart(kart, pose.x, pose.z, pose.heading, poses[i][0]);
     });
@@ -1006,8 +1011,8 @@ function setupScene(name) {
       heldItem: 'smoke', speedKmh: 118, wrongWay: false,
     };
     sceneCamera = {
-      pos: new THREE.Vector3(px - sc.ux * 7.7 + sc.nx * 2.3, 3.0, pz - sc.uz * 7.7 + sc.nz * 2.3),
-      look: new THREE.Vector3(px + sc.ux * 24, 2.6, pz + sc.uz * 24),
+      pos: new THREE.Vector3(px - sc.ux * 6.9 + sc.nx * 2.0, 2.85, pz - sc.uz * 6.9 + sc.nz * 2.0),
+      look: new THREE.Vector3(px + sc.ux * 20, 2.5, pz + sc.uz * 20),
       fov: 58,
     };
   } else if (name === 'dermaga') {
@@ -1019,8 +1024,8 @@ function setupScene(name) {
     player.heldItem = 'rocket';
     player.vx = pose.tx * 26; player.vz = pose.tz * 26;
     const pack = [
-      [188, 2.6], [184, -4.2], [192, 3.6], [180, -4.4],
-      [196, -1.4], [186, 0.6], [202, 3.2],
+      [186, 2.8], [183, -4.2], [189, 4.4], [181, -4.6],
+      [192, -1.2], [184, 0.8], [195, 3.4],
     ];
     karts.slice(1).forEach((kart, i) => {
       const p = samplePose(track.samples, pack[i][0], pack[i][1]);
@@ -1041,9 +1046,9 @@ function setupScene(name) {
     };
     sceneCamera = {
       pos: new THREE.Vector3(
-        pose.x - pose.tx * 10.2 + pose.nx * 5.0, 3.9,
-        pose.z - pose.tz * 10.2 + pose.nz * 5.0),
-      look: new THREE.Vector3(pose.x + pose.tx * 26, 2.8, pose.z + pose.tz * 26),
+        pose.x - pose.tx * 8.4 + pose.nx * 3.8, 3.4,
+        pose.z - pose.tz * 8.4 + pose.nz * 3.8),
+      look: new THREE.Vector3(pose.x + pose.tx * 20, 2.6, pose.z + pose.tz * 20),
       fov: 58,
     };
   } else if (name === 'finish') {
@@ -1051,7 +1056,7 @@ function setupScene(name) {
     placeKart(player, pose.x, pose.z, pose.heading, 3);
     player.boostTimer = 2.4;
     player.vx = pose.tx * 33; player.vz = pose.tz * 33;
-    const rivals = [[-16, 2.8], [-28, -3.2], [-42, 1.4], [-58, -1.8], [120, 2], [240, -2], [420, 3]];
+    const rivals = [[-12, 2.8], [-20, -3.2], [-30, 1.4], [-42, -1.8], [-54, 3.0], [240, -2], [420, 3]];
     karts.slice(1).forEach((kart, i) => {
       const p = samplePose(track.samples, rivals[i][0], rivals[i][1]);
       placeKart(kart, p.x, p.z, p.heading, rivals[i][0]);
@@ -1062,7 +1067,7 @@ function setupScene(name) {
     };
     // Close to the leader as they cross under the gantry.
     sceneCamera = {
-      pos: new THREE.Vector3(pose.x + pose.tx * 14.5 + pose.nx * 7.2, 4.6, pose.z + pose.tz * 14.5 + pose.nz * 7.2),
+      pos: new THREE.Vector3(pose.x + pose.tx * 12.2 + pose.nx * 6.0, 4.0, pose.z + pose.tz * 12.2 + pose.nz * 6.0),
       look: new THREE.Vector3(pose.x - pose.tx * 6.5, 2.2, pose.z - pose.tz * 6.5),
       fov: 56,
     };
@@ -1092,13 +1097,16 @@ function frame(now) {
     return;
   }
   if (race.phase === 'scene') {
-    race.time += dt;
-    itemBoxes.update(race.time, dt);
-    smokeClouds.update(dt, race.time);
-    track.updateTrackAnimation(race.time, dt);
-    syncKartMeshes(dt);
-    updateCamera(dt);
-    refreshHud(dt);
+    // Screenshot poses are deterministic stills: animation time stays at
+    // the settled phase setupScene chose, however long the frame takes
+    // to render (the speedometer needle still sweeps in real time).
+    const sdt = 1 / 60;
+    itemBoxes.update(race.time, sdt);
+    smokeClouds.update(0, race.time);
+    track.updateTrackAnimation(race.time, sdt);
+    syncKartMeshes(sdt);
+    updateCamera(sdt);
+    refreshHud(sdt);
     renderer.render(scene, camera);
     return;
   }

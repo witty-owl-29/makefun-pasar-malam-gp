@@ -71,10 +71,10 @@ export class ItemBoxes {
     this.boxes = spots.map((spot, i) => {
       const group = new THREE.Group();
       const crate = new THREE.Mesh(
-        new THREE.BoxGeometry(0.92, 0.92, 0.92),
+        new THREE.BoxGeometry(1.08, 1.08, 1.08),
         new THREE.MeshStandardMaterial({
           map: faceTex, roughness: 0.4, transparent: true, opacity: 0.94,
-          emissive: 0xd96a1e, emissiveMap: faceTex, emissiveIntensity: 0.42,
+          emissive: 0xd96a1e, emissiveMap: faceTex, emissiveIntensity: 0.85,
           depthWrite: false,
         }));
       crate.renderOrder = 6;
@@ -84,7 +84,7 @@ export class ItemBoxes {
         new THREE.MeshBasicMaterial({ color: 0xffe9b0 }));
       group.add(core);
       const edges = new THREE.LineSegments(
-        new THREE.EdgesGeometry(new THREE.BoxGeometry(1.0, 1.0, 1.0)),
+        new THREE.EdgesGeometry(new THREE.BoxGeometry(1.16, 1.16, 1.16)),
         new THREE.LineBasicMaterial({ color: 0x8a4a16, transparent: true, opacity: 0.9 }));
       group.add(edges);
       const capMat = new THREE.MeshStandardMaterial({

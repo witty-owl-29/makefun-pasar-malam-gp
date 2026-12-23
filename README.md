@@ -57,6 +57,10 @@ Choose track / mode / kart in the menu, then press Enter.
   GORENG, MARTABAK, IKAN BAKAR…), cooking smoke, bunting, paper lanterns
   and bulbs on sagging black cables, fireworks, palms and banyans,
   gerobak carts, wet-asphalt light streaks, rounded green mountains.
+- Instrument HUD: lap/position, race clock, item slot, minimap with the
+  shortcut dashed in gold, and a real analog speedometer — chrome bezel,
+  0–180 km/h dial with red zone, spring-damped needle and a digital km/h
+  window, all driven by the kart's actual speed.
 - Synthesized WebAudio: engine, countdown, pickup, boost, rocket, fanfare.
 
 ## Project layout

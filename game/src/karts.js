@@ -9,29 +9,29 @@ import * as THREE from 'three';
 // the physics in main.js: speed -> top speed, accel -> launch, handling ->
 // steering rate and grip. Each also has its own body colour and silhouette.
 export const KART_TYPES = [
-  { id: 'petir', name: 'MERAH PETIR', body: 0xc1271b, suit: 0x8f1d14, helmet: 0xf5f0e6,
+  { id: 'petir', name: 'MERAH PETIR', body: 0xe02318, suit: 0xb81f14, helmet: 0xf5f0e6,
     speed: 0.55, accel: 0.55, handling: 0.55, shape: 'balanced',
     blurb: 'Seimbang di semua tikungan' },
-  { id: 'samudra', name: 'BIRU SAMUDRA', body: 0x1f6fb2, suit: 0x174a75, helmet: 0xffd23f,
+  { id: 'samudra', name: 'BIRU SAMUDRA', body: 0x1e88e5, suit: 0x1565c0, helmet: 0xffd23f,
     speed: 0.92, accel: 0.34, handling: 0.42, shape: 'sleek',
     blurb: 'Paling kencang di trek lurus' },
-  { id: 'sate', name: 'KUNING SATE', body: 0xe8a13a, suit: 0x9a6420, helmet: 0xc1271b,
+  { id: 'sate', name: 'KUNING SATE', body: 0xffa726, suit: 0xd97c06, helmet: 0xc1271b,
     speed: 0.36, accel: 0.94, handling: 0.58, shape: 'chunky',
     blurb: 'Melejit keluar tikungan' },
-  { id: 'bambu', name: 'HIJAU BAMBU', body: 0x2e8b57, suit: 0x1d5c3a, helmet: 0xf5f0e6,
+  { id: 'bambu', name: 'HIJAU BAMBU', body: 0x2fbf71, suit: 0x1e8a4c, helmet: 0xf5f0e6,
     speed: 0.48, accel: 0.5, handling: 0.95, shape: 'nimble',
     blurb: 'Belok paling tajam, drift enak' },
 ];
 
 export const RACER_DEFS = [
-  { name: 'KAMU',   body: 0xc1271b, suit: 0x8f1d14, helmet: 0xf5f0e6, number: 1 },
-  { name: 'BIMO',   body: 0x1f6fb2, suit: 0x174a75, helmet: 0xffd23f, number: 2 },
-  { name: 'SARI',   body: 0xe8a13a, suit: 0x9a6420, helmet: 0xc1271b, number: 3 },
-  { name: 'DEDI',   body: 0x2e8b57, suit: 0x1d5c3a, helmet: 0xf5f0e6, number: 4 },
-  { name: 'RINA',   body: 0xd6538c, suit: 0x8f3460, helmet: 0x2b2b3a, number: 5 },
-  { name: 'AGUS',   body: 0x6a4fb2, suit: 0x45327a, helmet: 0xffd23f, number: 6 },
-  { name: 'TITO',   body: 0x2aa8a0, suit: 0x1b6e68, helmet: 0xe8a13a, number: 7 },
-  { name: 'LALA',   body: 0xf0ead8, suit: 0xb8a888, helmet: 0x1f6fb2, number: 8 },
+  { name: 'KAMU',   body: 0xe02318, suit: 0xb81f14, helmet: 0xf5f0e6, number: 1 },
+  { name: 'BIMO',   body: 0x1e88e5, suit: 0x1565c0, helmet: 0xffd23f, number: 2 },
+  { name: 'SARI',   body: 0xffa726, suit: 0xd97c06, helmet: 0xc1271b, number: 3 },
+  { name: 'DEDI',   body: 0x2fbf71, suit: 0x1e8a4c, helmet: 0xf5f0e6, number: 4 },
+  { name: 'RINA',   body: 0xff5da2, suit: 0xd6337a, helmet: 0xffffff, number: 5 },
+  { name: 'AGUS',   body: 0x7c5cff, suit: 0x5a3fd6, helmet: 0xffd23f, number: 6 },
+  { name: 'TITO',   body: 0x14c8b8, suit: 0x0a8a80, helmet: 0xe8a13a, number: 7 },
+  { name: 'LALA',   body: 0xffffff, suit: 0x3556c8, helmet: 0xe02318, number: 8 },
 ];
 
 function standard(color, roughness = 0.55, metalness = 0.05) {
@@ -40,7 +40,11 @@ function standard(color, roughness = 0.55, metalness = 0.05) {
 
 function roundedBox(w, h, d, color, roughness = 0.4) {
   // A squashed, subdivided sphere reads as moulded fibreglass bodywork.
-  const mesh = new THREE.Mesh(new THREE.SphereGeometry(0.5, 24, 18), standard(color, roughness * 0.68, 0.18));
+  // A whisper of self-colour emissive keeps liveries readable in shade.
+  const mat = standard(color, roughness * 0.68, 0.18);
+  mat.emissive = new THREE.Color(color);
+  mat.emissiveIntensity = 0.20;
+  const mesh = new THREE.Mesh(new THREE.SphereGeometry(0.5, 24, 18), mat);
   mesh.scale.set(w, h, d);
   mesh.castShadow = true;
   return mesh;
@@ -82,21 +86,29 @@ function buildWheel(radius, width, hubColor) {
   const wheel = new THREE.Group();
   const tire = new THREE.Mesh(
     new THREE.CylinderGeometry(radius, radius, width, 28),
-    standard(0x1c1c20, 0.92));
+    standard(0x2e2e34, 0.92));
   tire.rotation.z = Math.PI / 2;
   tire.castShadow = true;
   wheel.add(tire);
   const hub = new THREE.Mesh(
-    new THREE.CylinderGeometry(radius * 0.52, radius * 0.52, width + 0.03, 20),
+    new THREE.CylinderGeometry(radius * 0.60, radius * 0.60, width + 0.03, 20),
     standard(hubColor, 0.35, 0.55));
   hub.rotation.z = Math.PI / 2;
   wheel.add(hub);
   for (let i = 0; i < 5; i++) {
     const spoke = new THREE.Mesh(
       new THREE.BoxGeometry(width + 0.05, radius * 0.3, radius * 0.85),
-      standard(0xd8d2c4, 0.35, 0.6));
+      standard(0xffffff, 0.3, 0.6));
     spoke.rotation.x = (i / 5) * Math.PI * 2;
     wheel.add(spoke);
+  }
+  for (const face of [-1, 1]) {
+    const whitewall = new THREE.Mesh(
+      new THREE.TorusGeometry(radius * 0.78, radius * 0.09, 8, 28),
+      standard(0xfff6e2, 0.6));
+    whitewall.rotation.y = Math.PI / 2;
+    whitewall.position.x = face * (width / 2 + 0.012);
+    wheel.add(whitewall);
   }
   return wheel;
 }
@@ -118,8 +130,10 @@ function buildDriver(def) {
   // Helmet: glossy shell, dark visor, body-colour stripe, chin bar.
   const helmet = new THREE.Group();
   helmet.position.set(0, 1.32, -0.08);
-  const shell = new THREE.Mesh(new THREE.SphereGeometry(0.30, 28, 22),
-    standard(def.helmet, 0.22, 0.15));
+  const shellMat = standard(def.helmet, 0.22, 0.15);
+  shellMat.emissive = new THREE.Color(def.helmet);
+  shellMat.emissiveIntensity = 0.28;
+  const shell = new THREE.Mesh(new THREE.SphereGeometry(0.34, 28, 22), shellMat);
   shell.scale.set(0.95, 1.02, 1.05);
   shell.castShadow = true;
   helmet.add(shell);
@@ -205,7 +219,7 @@ export function buildKart(def) {
   const contact = new THREE.Mesh(
     new THREE.PlaneGeometry(3.1, 4.5),
     new THREE.MeshBasicMaterial({
-      map: softGlowTexture(), color: 0x0d0704, transparent: true, opacity: 0.62,
+      map: softGlowTexture(), color: 0x1a0f08, transparent: true, opacity: 0.44,
       depthWrite: false,
     }));
   contact.rotation.x = -Math.PI / 2;
@@ -335,6 +349,11 @@ export function buildKart(def) {
     sidePlate.rotation.y = side * Math.PI / 2;
     kart.add(sidePlate);
   }
+  const rearPlate = new THREE.Mesh(new THREE.CircleGeometry(0.36, 28), plateMat);
+  rearPlate.position.set(0, 1.02, -0.94);
+  rearPlate.rotation.y = Math.PI;
+  rearPlate.rotation.x = 0.16;
+  kart.add(rearPlate);
   // Wheels: smaller front, wider rear; front pair steers.
   const wheels = [];
   const wheelDefs = [
@@ -448,6 +467,7 @@ export function buildKart(def) {
   shield.visible = false;
   kart.add(shield);
 
+  kart.scale.setScalar(1.16);
   return { group: kart, wheels, steering, driver, flames, shield };
 }
 
