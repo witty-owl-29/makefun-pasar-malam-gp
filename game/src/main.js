@@ -23,7 +23,7 @@ renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.14;
+renderer.toneMappingExposure = 1.08;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 
 const scene = new THREE.Scene();
@@ -616,11 +616,11 @@ function updateCamera(dt) {
     camera.lookAt(camLook);
   } else {
     const fx = Math.sin(player.heading), fz = Math.cos(player.heading);
-    const back = race.phase === 'countdown' ? 12.5 : 10.6;
+    const back = race.phase === 'countdown' ? 11.8 : 9.6;
     const side = race.phase === 'countdown' ? 5.2 : 0;
     wantPos = new THREE.Vector3(
       player.x - fx * back - fz * side,
-      4.5,
+      4.15,
       player.z - fz * back + fx * side);
     wantLook = new THREE.Vector3(player.x + fx * 10, 1.5, player.z + fz * 10);
     const posLerp = race.phase === 'countdown' ? dt * 1.8 : dt * 4.6;
@@ -681,8 +681,8 @@ function setupScene(name) {
     };
     const px = player.x, pz = player.z;
     sceneCamera = {
-      pos: new THREE.Vector3(px - 9.4, 4.1, pz + 4.8),
-      look: new THREE.Vector3(px + 26, 2.3, pz - 5.6),
+      pos: new THREE.Vector3(px - 7.7, 3.35, pz + 4.3),
+      look: new THREE.Vector3(px + 25, 2.5, pz - 5.2),
       fov: 58,
     };
   } else if (name === 'shortcut') {
@@ -706,7 +706,7 @@ function setupScene(name) {
       heldItem: 'turbo', speedKmh: 118, wrongWay: false,
     };
     sceneCamera = {
-      pos: new THREE.Vector3(px - sc.ux * 8.6 + sc.nx * 2.6, 3.3, pz - sc.uz * 8.6 + sc.nz * 2.6),
+      pos: new THREE.Vector3(px - sc.ux * 7.7 + sc.nx * 2.3, 3.0, pz - sc.uz * 7.7 + sc.nz * 2.3),
       look: new THREE.Vector3(px + sc.ux * 24, 2.6, pz + sc.uz * 24),
       fov: 58,
     };
@@ -720,8 +720,8 @@ function setupScene(name) {
     player.vx = pose.tx * 24; player.vz = pose.tz * 24;
     const ahead = samplePose(track.samples, 679, 2.2);
     placeKart(karts[1], ahead.x, ahead.z, ahead.heading, 679);
-    const beside = samplePose(track.samples, 665, -5.0);
-    placeKart(karts[2], beside.x, beside.z, beside.heading, 665);
+    const beside = samplePose(track.samples, 674, -4.4);
+    placeKart(karts[2], beside.x, beside.z, beside.heading, 674);
     const behind = samplePose(track.samples, 632, 3.4);
     placeKart(karts[3], behind.x, behind.z, behind.heading, 626);
     const rest = [[150, 2], [210, -3], [60, 3], [420, -2]];
@@ -739,7 +739,7 @@ function setupScene(name) {
       heldItem: 'shield', speedKmh: 96, wrongWay: false,
     };
     sceneCamera = {
-      pos: new THREE.Vector3(pose.x - pose.tx * 8.8 + pose.nx * 4.6, 3.5, pose.z - pose.tz * 8.8 + pose.nz * 4.6),
+      pos: new THREE.Vector3(pose.x - pose.tx * 7.6 + pose.nx * 3.9, 3.1, pose.z - pose.tz * 7.6 + pose.nz * 3.9),
       look: new THREE.Vector3(pose.x + pose.tx * 25, 2.3, pose.z + pose.tz * 25),
       fov: 58,
     };
@@ -757,8 +757,8 @@ function setupScene(name) {
       heldItem: null, speedKmh: 121, wrongWay: false,
     };
     sceneCamera = {
-      pos: new THREE.Vector3(pose.x + pose.tx * 14.5 + pose.nx * 8.6, 4.2, pose.z + pose.tz * 14.5 + pose.nz * 8.6),
-      look: new THREE.Vector3(pose.x - pose.tx * 9, 2.1, pose.z - pose.tz * 9),
+      pos: new THREE.Vector3(pose.x + pose.tx * 13.8 + pose.nx * 8.1, 4.15, pose.z + pose.tz * 13.8 + pose.nz * 8.1),
+      look: new THREE.Vector3(pose.x - pose.tx * 7.5, 2.0, pose.z - pose.tz * 7.5),
       fov: 56,
     };
   }

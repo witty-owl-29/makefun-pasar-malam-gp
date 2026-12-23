@@ -22,7 +22,7 @@ function standard(color, roughness = 0.55, metalness = 0.05) {
 
 function roundedBox(w, h, d, color, roughness = 0.4) {
   // A squashed, subdivided sphere reads as moulded fibreglass bodywork.
-  const mesh = new THREE.Mesh(new THREE.SphereGeometry(0.5, 24, 18), standard(color, roughness, 0.12));
+  const mesh = new THREE.Mesh(new THREE.SphereGeometry(0.5, 24, 18), standard(color, roughness * 0.68, 0.18));
   mesh.scale.set(w, h, d);
   mesh.castShadow = true;
   return mesh;
@@ -144,9 +144,62 @@ function buildDriver(def) {
 
 // Builds one complete kart. Forward is +Z. Returns the group plus the moving
 // parts main.js animates: wheels, steering wheel, driver, turbo flames, shield.
+let kartGlowTexture = null;
+function softGlowTexture() {
+  if (kartGlowTexture) return kartGlowTexture;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 128;
+  const c = canvas.getContext('2d');
+  const g = c.createRadialGradient(64, 64, 2, 64, 64, 64);
+  g.addColorStop(0, 'rgba(255,255,255,1)');
+  g.addColorStop(0.35, 'rgba(255,255,255,0.5)');
+  g.addColorStop(1, 'rgba(255,255,255,0)');
+  c.fillStyle = g;
+  c.fillRect(0, 0, 128, 128);
+  kartGlowTexture = new THREE.CanvasTexture(canvas);
+  kartGlowTexture.colorSpace = THREE.SRGBColorSpace;
+  return kartGlowTexture;
+}
+
 export function buildKart(def) {
   const kart = new THREE.Group();
-  const bodyMat = standard(def.body, 0.32, 0.14);
+  const bodyMat = standard(def.body, 0.2, 0.18);
+  const contact = new THREE.Mesh(
+    new THREE.PlaneGeometry(2.9, 4.3),
+    new THREE.MeshBasicMaterial({
+      map: softGlowTexture(), color: 0x120b06, transparent: true, opacity: 0.5,
+      depthWrite: false,
+    }));
+  contact.rotation.x = -Math.PI / 2;
+  contact.position.set(0, 0.08, -0.05);
+  contact.renderOrder = 2;
+  kart.add(contact);
+  const headPool = new THREE.Mesh(
+    new THREE.PlaneGeometry(3.4, 7.5),
+    new THREE.MeshBasicMaterial({
+      map: softGlowTexture(), color: 0xffc98a, transparent: true, opacity: 0.2,
+      blending: THREE.AdditiveBlending, depthWrite: false,
+    }));
+  headPool.rotation.x = -Math.PI / 2;
+  headPool.position.set(0, 0.07, 4.6);
+  headPool.renderOrder = 3;
+  kart.add(headPool);
+  const lampMat = new THREE.MeshStandardMaterial({
+    color: 0xfff3d6, emissive: 0xffd98a, emissiveIntensity: 3.4, roughness: 0.3,
+  });
+  for (const side of [-1, 1]) {
+    const headlamp = new THREE.Mesh(new THREE.SphereGeometry(0.13, 14, 10), lampMat);
+    headlamp.scale.set(1, 0.82, 0.55);
+    headlamp.position.set(side * 0.4, 0.52, 1.48);
+    kart.add(headlamp);
+  }
+  const tailStrip = new THREE.Mesh(
+    new THREE.BoxGeometry(0.92, 0.11, 0.06),
+    new THREE.MeshStandardMaterial({
+      color: 0xff3b2e, emissive: 0xd81f14, emissiveIntensity: 2.8, roughness: 0.35,
+    }));
+  tailStrip.position.set(0, 0.72, -1.36);
+  kart.add(tailStrip);
   const darkMat = standard(0x232328, 0.7, 0.2);
 
   // Floor pan and moulded nose.
@@ -285,23 +338,23 @@ export function buildKart(def) {
   const bubble = new THREE.Mesh(
     new THREE.SphereGeometry(1.55, 28, 20),
     new THREE.MeshBasicMaterial({
-      color: 0x9fd8e8, transparent: true, opacity: 0.16,
+      color: 0x9fd8e8, transparent: true, opacity: 0.11,
       side: THREE.DoubleSide, depthWrite: false,
     }));
   bubble.position.y = 0.85;
   bubble.scale.set(1, 0.82, 1.25);
   shield.add(bubble);
   const canopy = new THREE.Mesh(
-    new THREE.ConeGeometry(1.32, 0.5, 10, 1, true),
+    new THREE.ConeGeometry(1.14, 0.46, 10, 1, true),
     new THREE.MeshStandardMaterial({
       color: 0xe8a13a, roughness: 0.6, side: THREE.DoubleSide,
       transparent: true, opacity: 0.92,
     }));
-  canopy.position.y = 2.3;
+  canopy.position.y = 2.58;
   canopy.castShadow = true;
   shield.add(canopy);
   const canopyTip = new THREE.Mesh(new THREE.SphereGeometry(0.09, 12, 10), standard(0xc1271b, 0.4));
-  canopyTip.position.y = 2.62;
+  canopyTip.position.y = 2.88;
   shield.add(canopyTip);
   shield.visible = false;
   kart.add(shield);

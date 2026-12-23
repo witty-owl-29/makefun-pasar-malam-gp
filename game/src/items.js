@@ -45,13 +45,13 @@ export class ItemBoxes {
         new THREE.BoxGeometry(1.05, 1.05, 1.05),
         new THREE.MeshStandardMaterial({
           map: itemBoxTexture(), roughness: 0.35,
-          emissive: 0xd8641e, emissiveIntensity: 0.34,
+          emissive: 0xe06a1e, emissiveIntensity: 0.8,
         }));
       cube.castShadow = true;
       group.add(cube);
       const halo = new THREE.Mesh(
         new THREE.TorusGeometry(1.05, 0.06, 8, 32),
-        new THREE.MeshBasicMaterial({ color: 0xffd98a, transparent: true, opacity: 0.8 }));
+        new THREE.MeshBasicMaterial({ color: 0xffe2a8, transparent: true, opacity: 0.95 }));
       halo.rotation.x = Math.PI / 2;
       halo.position.y = -0.95;
       group.add(halo);
